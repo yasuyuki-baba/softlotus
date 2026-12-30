@@ -1,0 +1,164 @@
+# Soft Lotus Reverb plug-in requirements
+
+## 1. Purpose
+
+Build an atmospheric reverb for shoegaze guitar in desktop DAWs.
+
+## 2. Sound and character
+
+The defining sound is a dense, spacious tail with floating upper harmonics. Preserve clarity while the player is performing and let the tail spread into the gaps. Aim for an ethereal, floating and mysterious character.
+
+## 3. Scope
+
+### 3.1 Targets
+
+Build VST3 and CLAP desktop plug-ins for Linux, macOS and Windows. Deliver AU on macOS. Target Apple Silicon (arm64) only on macOS 12 or later.
+
+### 3.2 Outside the initial release
+
+AAX, an advanced modulation matrix, and convolution using imported impulse responses are outside the initial scope.
+
+## 4. Functional requirements
+
+Keep stereo in and out (2-2) as the default and mono in and out (1-1) as the second layout. Offer mono in and stereo out (1-2) as the third. Treat a single input as identical left and right signals. Average both processed channels before blending with the dry mono input for 1-1.
+
+Follow Compressor and EQ with Chain PreDelay and the selected routing. Support reverb, Symphonic, and stereo delay. Store the settings for every stage with the preset.
+
+## 5. User interface and controls
+
+Share A/B comparison across Basic and Advanced. On first use, B starts with the saved settings for A's selected preset unless the user copied A first. Each side retains its own slot and all parameter values. Copy replaces the inactive side. Preset changes and automation affect only the active side. Save the active side and alternate sound with the session.
+
+Save the selected factory slot after the parameter payload and restore it without reapplying factory values. Keep stage switches available while dimming and disabling bypassed controls. Chain PreDelay applies to the whole processed path.
+
+Basic has one row of six knobs. Each shares one host parameter with Advanced. Symphonic controls its mix, Echo controls delay mix, Decay controls reverb decay (DAW ID 0, 0.3-40 seconds), Tone controls High Decay (1-10), Shimmer blends the octave return and Mix controls Output Mix. Double-clicking resets that parameter to its default. Disable Tone, Shimmer and Decay together when Reverb is off.
+
+Show the lotus visualizer only in Basic. While visible, hold the highest input and output block RMS between frames so short attacks can release petals. Skip measurement while hidden. When returning from Advanced, start with the current settings and discard previous levels and petals. Keep soft waves visible at rest. Use input level to spread the waves and release drifting petals. Let output level control their glow. Fade between palettes based on the reverb and Symphonic bypass switches. Keep the original blue-violet and pink for Reverb with Symphonic. Use Mix and modulation depth to adjust saturation. Repeat petal bursts at the left and right delay times. Let Delay Mix control brightness and Feedback control fading cross-channel repeats. Stop repeats when Delay is bypassed. Show the same interactive signal flow in Basic and Advanced. Let either view toggle the five effects, dim bypassed stages and show parallel branches. Keep the strip in sync with the Advanced controls, preset changes and host automation.
+
+Advanced groups 43 host parameters into 38 panel controls and the shared Routing menu. Display Threshold and Threshold Trim as one -60 to 0 dB slider. Retain both host bindings and their recalled values until edited. Display centered delay balance as L=R and offsets as L or R plus the absolute amount. Use a 1-10 High Decay menu linked to Basic Tone. Hide the three parallel controls in both serial modes without resetting their values.
+
+The Ratio dropdown combines the finite ratio and Infinite Ratio parameters. Offer 2:1, 4:1, 8:1 and ∞:1. Display other recalled ratios unchanged until the user selects a new value. Show all six routes as diagrams in a single Routing menu beside the signal flow in both views. Apply the order and modulation position in one grouped edit. Basic Mix and Advanced Output Mix share a parameter. Group Chain PreDelay, the three parallel controls and Output Mix under Output. Keep Output Mix in the same position across routes. Reverb PreDelay and Mix stay in the Reverb group. Use a linear dry/processed blend and smooth changes over 30 ms. Parallel routing takes precedence over Reverb First.
+
+Apply each preset recall, A/B switch, session restore and compound control edit as a complete set of DSP targets at a block boundary. If a grouped edit overlaps the read, keep the previous complete settings for that block. Only publish changes from a block or CLAP parameter flush if its starting snapshot is still current. A manual edit to one control takes priority over older events for that control. Keep automation on other parameters. Never wait for the editor on the audio thread.
+
+Apply CLAP points and discrete VST3 changes at their sample offsets. Truncate fractional CLAP values for stepped controls consistently in playback, flushes and host displays. Interpolate continuous VST3 values between points in normalized units, starting from the preceding block's final value. Preserve each effect's smoothing. Apply a VST3 program change before individual parameter points at the same offset. During playback, the processor queue determines the sound and saved values. Delayed controller notifications must preserve later edits even when a program change and its control points span adjacent blocks. A processor-only program change must leave the controls editable while stopped. Keep VST3 bypass readback in sync with saved state. For AU, format the current parameter value when the host omits the value. Notify the host after a successful preset change or a restore that changes the current program slot.
+
+In Advanced, Sync switches between manual times and independent left and right note menus. Preserve both pairs. Resolve straight, dotted and triplet lengths from 1/1 to 1/32 at the host tempo, initially 120 BPM. Cap each tap at 12 seconds. Follow CLAP transport events within a block, including tempo increments. Keep the last valid tempo in all three formats when the host omits it or sends an invalid value. Crossfade tempo and division changes over 30 ms. Use the same times for audio, petal echoes and tail reporting.
+
+Estimate the host tail in samples from the current settings. Count alternating delay taps down to -90 dB, allowing an extra dB of attenuation for each dB of positive gain on the delay return and in enabled stages downstream. With nonzero feedback, allow up to 4 dB for transient peaks from the feedback filter. Reduce this allowance by any attenuation from Delay Mix and negative Delay Level. When Symphonic follows Delay, allow up to 3.01 dB more at full Symphonic Mix for two voices adding in phase.
+
+For reverb, start with 1.5 times Decay plus 250 ms. Allow 24 dB for sustained resonances plus any positive gain along the reverb path, including the compressor, EQ bands and upstream levels. Extend the estimate by 1/90 of the base duration per dB. Allow at least 1.5 seconds for the fixed diffusers and extend this minimum by 1/90 per dB above 30 dB of total gain. Include both pre-delays where applicable and allow at least 100 ms for filtering, modulation and transitions. Extend this margin for boosted low-frequency Mid EQ settings that ring longer. Add serial tails and take the longer audible branch in parallel. Report zero for fully dry output.
+
+When CLAP automation replaces a queued editor value, discard the obsolete value while keeping gesture boundaries and other controls intact. Notify hosts that support tail changes during an active parameter flush, even if audio processing has stopped.
+
+Keep CLAP awake through audible fades and tap changes. When a host relies on the plug-in for sleep decisions, count the downstream tail from the end of the transition. Allow sleep as soon as Output Mix reaches fully dry and the output is quiet.
+
+Preserve the hidden wet history during continuous CLAP processing. Use the steady sample clock to detect sleep. Advance through silence for a gap up to the size of the incoming buffer. Discard older history for longer gaps to bound the cost of waking up. If the clock is unavailable, discard history on a stop and restart.
+
+Keep the stereo width coefficient at 0.88 from the first sample. Keep the default Decay at 3.4 seconds.
+
+## 6. Sound design
+
+Use Symphonic on the delay and reverb tails to control the floating sound after the strings are muted. Use the 51:5 Symphonic rate ratio and bypass octave processing at Shimmer 0%. Blend an optional octave above the late reverb independently of modulation. Allow an extra 2.2 seconds of tail when active. The reference settings and implementation estimates are documented in the [sound design notes](sound-design.md).
+
+## 7. Latency and plug-in delay compensation
+
+Add and report **zero samples** of processing latency in every routing and channel layout. Wet pre-delay, echoes and reverb decay are part of the sound. Report the tail separately.
+
+## 8. CPU budget
+
+Target these limits for one stereo instance at a 256-sample buffer. Measure elapsed processing time per block as a percentage of the block's audio duration. At least 99% of measured blocks must meet the P99 limit.
+
+| Sample rate | Average CPU limit | P99 CPU limit |
+|---|---|---|
+| 48 kHz | 5% | 8% |
+| 96 kHz | 9% | 14% |
+
+Keep P99.9, the maximum and the overrun count for diagnostics. Investigate missed deadlines separately and verify zero overruns during live DAW testing.
+
+## 9. Default sound
+
+- Soft Lotus uses 1/8 and 1/8D echoes at -1 dB (250/380 ms when Sync is off), FB 72%, RVT 3.4 s, and Symphonic at 1.6 Hz, 75% depth, 55% mix and +5 dB.
+- Smooth parameter changes over **20-50 ms**.
+
+## 10. Fail-safe behavior
+
+Replace non-finite input samples with zero and continue processing. Keep the Mid EQ stable during low-frequency sweeps at high sample rates. If an EQ channel produces a non-finite sample, silence that sample and reset only that channel's filter state. Keep soft clipping in the delay feedback path. Before blending with dry audio, use stereo-linked peak limiting with a **-0.5 dBFS** sample ceiling. Pass ordinary levels unchanged when the limiter is idle. Preserve zero added latency.
+
+## 11. Preset compatibility
+
+Use the XML in `SoftLotus/resources/presets` as the source for the six factory programs. Embed the files and their values in host program order and include the same XML in each release. At instance creation, ensure Factory and User exist under the per-user preset directory. Install missing factory files and upgrade exact copies of earlier shipped versions for the same slot. Preserve local edits and User files. Read local XML first, falling back per program if a file is invalid or inaccessible. Keep disk access and XML parsing out of audio processing and host program changes.
+
+In both views, separate Factory and User in the preset menu. Read user presets from disk at selection time. Keep the current sound if the selected file has disappeared or become unreadable. Make Factory read-only in the editor. Save As creates a new user XML file. Save, Rename and confirmed Delete apply only to an unchanged library entry. At confirmation, cancel a pending library edit if the selected preset or A/B side differs from the one that opened the menu. Store the reference values of user sounds with each side in the session so edits can still be detected if the file changes or disappears.
+
+In Basic and Advanced, compare all 43 current parameters with the selected preset after edits, automation and session recall. Show an asterisk only while values differ. Reselecting the current preset from the menu must restore its library settings, notify the host of each changed parameter and preserve the other A/B side.
+
+Switch presets immediately without a confirmation prompt. When a successful editor recall replaces an edited sound, keep its values, factory slot and user reference for Undo. Keep one edit per A/B side across editor reopenings. Browsing unedited presets and failed recalls leave the backup intact. Show Undo beside the preset name only when available. Undo restores the edit and keeps any edits to the outgoing sound in its place. Exclude these backups from saved sessions and clear both on session restore.
+
+Keep IDs 0-39 stable. SLP5 appends three delay parameters. Read SLP3 and SLP4 with Sync off for both sounds and their user references. When reading SLP3, remap both A/B slots by program identity. Keep saved parameter values and use Soft Lotus as the comparison reference for retired factory programs. Reject earlier session layouts. Ignore retired fields in XML.
+
+XML version 1 requires every key for IDs 0-38 and loads Shimmer at 0%. Version 2 requires all 40 keys, including Shimmer. Version 3 requires all 43 keys. Versions 1 and 2 use manual timing. Reject missing or duplicate required keys. Ignore unknown elements.
+
+| Host ID | Control |
+|---|---|
+| 28 | Output Mix |
+| 29 | Infinite Ratio |
+| 30-31 | Pre Reverb, Wet PreDelay |
+| 32-37 | Threshold Trim, delay balance, Reverb Share, R+D Mix, R+D Level, Parallel |
+| 38 | Reverb First |
+| 39 | Shimmer |
+| 40-42 | Delay Sync, Left Note, Right Note |
+
+Keep parameter IDs permanent. Never reuse or redefine existing IDs. Supply defaults for new parameters when loading older presets, and use a compatibility mapping when retiring parameters.
+
+For intentional compatibility changes, state the policy (breaking or compatible) in the PR, record the reason and migration steps, update `SoftLotus/tests/fixtures/compatibility_breaks.json`, and add or update the corresponding regression test.
+
+## 12. Runtime quality
+
+Verify stable real-time playback at 48 and 96 kHz. Keep CPU use practical under normal conditions and address noise, clipping and denormals.
+
+Fade the reverb stage over 30 ms on bypass. Once fully off, pass the input through in serial routing and return silence from the parallel reverb branch. Discard the previous reverb history and ignore sounds played while fully bypassed. With reverb enabled, preserve delayed reflections and the natural tail during silence. Keep modulation phase and parameter smoothing current while idle. After an impulse, the reverb must decay in silence even when Decay and High Decay change simultaneously.
+
+## 13. CI and delivery
+
+Use GitHub Actions to automate at least the following:
+
+- Linux, macOS and Windows builds and automated DSP and CLAP tests. Run the VST3 integration test on Linux and Windows and the AU state test on macOS. Test the native editor on Linux. Linux CI also exercises software denormal handling and audio behavior.
+- Required-document checks for `docs/requirements.md` and `docs/roadmap.md`.
+- DSP and host latency reporting checks in the automated test suite.
+- Generation of input/output WAV files and a listening checklist.
+- Expected response checks for mix, pre-delay, compressor level, EQ brightness, Symphonic level and feedback.
+
+Run CI on pushes to `main`, pull requests targeting any branch, and manual requests. Each CI run has one Release build per OS, using Ninja on Linux, Xcode on macOS, and Visual Studio 2022 on Windows. The Linux job also checks that the required documents exist. Require passing checks before merging.
+
+CI and release jobs share the same CMake presets and Release tests. Test the command-line audio renderer on all three platforms. Validate the macOS VST3 and AU with pluginval and the AU with auval before packaging. Include the installation guide, factory XML files and the iPlug2, VST3 SDK, CLAP SDK, CLAP helpers and Roboto notices in each archive. Include the GPLv3 text, the GPL-3.0-or-later grant and the source checkout instructions for the release tag. Include the full MetalNanoVG MIT license on macOS. Verify the x86-64 architecture of both Linux and Windows modules and their VST3 bundle paths. Check both Linux plug-ins against the glibc 2.38 baseline before generating checksums.
+
+Provide a selectable package in a macOS disk image and an x64 setup executable in a Windows ZIP. Linux ships only the manual tarball. Keep manual tarballs on every platform. Installers leave the per-user preset library to the plug-in.
+
+Derive the release version from a `vMAJOR.MINOR.PATCH` tag. Publish only when the configured project and plug-in versions agree with the tag. Default development builds to `0.0.0`. Verify each archive against the built binaries, factory presets and required notices. Publish a SHA-256 file alongside each archive after rechecking downloaded artifacts. A manual release workflow run on a branch builds and uploads artifacts for inspection.
+
+Use the local DSP benchmark at 48 and 96 kHz with 256-sample buffers to check average and P99 CPU. Confirm that the measured latency is zero.
+
+## 14. Phased test matrix
+
+Start with the smallest automated matrix and the required manual checks.
+
+| Run | Coverage |
+|---|---|
+| Minimum CI on each change | Linux, macOS and Windows Release, documentation consistency, latency reporting, impulse/sweep/pad/staccato/noise audio artifacts, and automated parameter-response checks. |
+| Required manual checks, MVP through beta | At least two DAWs on each OS, 48/96 kHz and 128/256 samples. |
+| Extended pre-release checks | 44.1 kHz, 64/512 samples, additional DAWs and long-running stability. |
+
+Beta preview requires the minimum CI matrix, including audio generation. Formal beta requires both minimum CI and the required manual checks.
+
+## 15. Signal flow
+
+`Input -> Pre-emphasis -> Compressor -> EQ -> Chain PreDelay -> Reverb -> Stereo Delay -> Symphonic -> De-emphasis -> Peak Limiter -> Output Mix`
+
+This is the Soft Lotus preset path. Output Mix blends the limited signal with the original input. In Delay to Reverb mode, Pre Reverb inserts modulation between the two stages. In reverse and parallel modes, modulation precedes or follows the whole pair. See the [routing table](user-guide.md#delay-reverb-and-modulation-order) for all six combinations.
+
+## 16. Beta acceptance criteria
+
+1. Major DAWs can launch, insert, save and reload the plug-in.
+2. Knob changes avoid audible breakup and sudden level jumps.
+3. Ship all six factory programs in order - Soft Lotus, Lotus Choir, Endless Bloom, Prism Drift, Velvet Haze and Crystal Rain.
+4. Preserve the dense tail and floating high harmonics as held chords decay.

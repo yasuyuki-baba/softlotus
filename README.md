@@ -1,0 +1,84 @@
+# Soft Lotus
+
+**Atmospheric Reverb for shoegaze and dream pop** · VST3 · CLAP · Audio Unit
+
+Strike a chord and mute the strings. The reverb blooms, then two echoes carry the tail across the stereo field. Turn **Mix** down to bring the pick attack forward, or leave it at 100% and let the tail carry the next chord.
+
+[Listen](#listen) · [Install](#install) · [User guide](docs/user-guide.md)
+
+![Soft Lotus in Basic view with six knobs, the signal path and a glowing wave of petals](docs/images/basic.png)
+
+## Listen
+
+[**Watch the arpeggio demo**](docs/video/soft-lotus.mp4?raw=true) · 0:36 · 720p MP4 · 11 MB
+
+[![Watch the Soft Lotus arpeggio demo](docs/images/soft-lotus-video.jpg)](docs/video/soft-lotus.mp4?raw=true)
+
+The first bar is dry. Watch the **Mix** knob rise from 0% to 45% as the bright echoes of **Prism Drift** fade in, then from 55% to 75% as **Velvet Haze** swells. **Soft Lotus** closes the demo at 100% wet. The 80 BPM arpeggio uses [direct electric guitar samples](docs/audio/README.md#sources) with no amp or cabinet processing.
+
+[**Play the guitar demo**](docs/audio/soft-lotus-guitar-demo.mp3?raw=true) · 1:41 · Stereo MP3
+
+Each guitar part plays dry first, then through a factory preset at matched loudness.
+
+| Dry guitar | Factory preset | Listen for |
+|---|---|---|
+| 0:00 [Straight strum](docs/audio/strum/dry.mp3?raw=true) | 0:15 [**Soft Lotus**](docs/audio/strum/soft-lotus.mp3?raw=true) | Stereo echoes between strokes and the wash after the last chord. |
+| 0:37 [Arpeggio](docs/audio/dry.mp3?raw=true) | 0:47 [**Lotus Choir**](docs/audio/lotus-choir.mp3?raw=true) | High voices lingering above the strings as the picking softens. |
+| 1:08 [Slow loop](docs/audio/loop/dry.mp3?raw=true) | 1:22 [**Prism Drift**](docs/audio/loop/prism-drift.mp3?raw=true) | A clear pick attack against shimmering repeats that move between speakers. |
+
+[Compare all six presets on all three performances](docs/audio/README.md) · [Recording credits](docs/audio/README.md#sources)
+
+## Install
+
+When a build is available, download the package for your operating system and its matching checksum from [Releases](https://github.com/yasuyuki-baba/softlotus/releases). The [installation guide](docs/INSTALL.md) lists the plug-in folders and verification commands. A copy is included in each archive.
+
+| System | Installation | Formats |
+|---|---|---|
+| macOS 12 or later (Apple Silicon) | Open the DMG and run `SoftLotus.pkg` | Audio Unit, VST3, CLAP |
+| Windows x64 | Extract the ZIP and run `SoftLotus-Setup.exe` | VST3, CLAP |
+| Linux (x86-64, glibc 2.38+) | Extract the tar.gz and copy the plug-ins to `~/.vst3/` and `~/.clap/` | VST3, CLAP |
+
+Manual installation is available from the corresponding `.tar.gz` on all three systems.
+
+Rescan your plug-ins and insert **Soft Lotus Reverb** on a track. For mono guitar, choose **mono to stereo** if available. The plug-in installs the factory presets on first use.
+
+## Shape the sound
+
+**Basic** opens with six controls. Click a block in the signal path to bypass it. If a knob is dimmed, click its block to turn the stage back on.
+
+| Control | What changes |
+|---|---|
+| **Symphonic** | Symphonic mix. Speed and depth stay fixed. |
+| **Echo** | Stereo Delay mix. Set timing and feedback in Advanced. |
+| **Decay** | How long the reverb rings, from 0.3 to 40 seconds. |
+| **Tone** | High Decay (1-10). Higher settings let treble linger longer in the reverb tail. |
+| **Shimmer** | Blend a soft octave above the reverb tail. Try **Lotus Choir** for a lingering choir, **Endless Bloom** for long swells or **Prism Drift** for a bright, moving octave. |
+| **Mix** | The balance between the original input and the complete effects chain. |
+
+Each knob shows the same setting as its Advanced control. Double-click a knob to restore its parameter default. Try **A > B** to copy your sound, switch to **B** and change one knob. Toggle **A/B** to compare. Choose **Save As** from the preset menu to keep your version.
+
+If you switch presets while editing, click **↶** beside the preset name to [recover your last edit](docs/user-guide.md#recover-an-edited-sound). A and B each keep one edited sound.
+
+### Advanced
+
+Turn **Sync** on in Stereo Delay to choose a note length for each side. Turn it off to recall your millisecond settings. **Reverb → Mix** affects the reverb stage. **Output → Output Mix** is the same control as **Mix** in Basic. In either view, click **Routing** beside the signal flow and choose one of six diagrams. Stacked blocks run in parallel.
+
+![Advanced view showing the six panels and the Soft Lotus preset settings](docs/images/advanced.png)
+
+### Signal flow
+
+The dry input goes directly to the final mix. The processed path runs through the compressor, EQ and pre-delay before the selected routing. The limiter acts on that path before the two signals meet.
+
+![Signal flow with the dry path, processed path and parallel delay and reverb branches](docs/signal-flow.svg)
+
+[Settings and preset management](docs/user-guide.md) · [Routing examples](docs/user-guide.md#delay-reverb-and-modulation-order)
+
+## Project
+
+[Developer guide](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Sound design notes](docs/sound-design.md)
+
+## License
+
+Copyright (C) 2026 babab. Soft Lotus Reverb is free software under the [GNU General Public License](LICENSE), version 3 or any later version (`GPL-3.0-or-later`). It comes without warranty.
+
+Third-party components, fonts and [guitar recordings](docs/audio/README.md#sources) retain their own licenses. See the [developer guide](docs/development.md) for source and build instructions.

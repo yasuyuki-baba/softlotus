@@ -1,0 +1,6 @@
+# Linux editor test only. A standalone GTK 3 message dialog reproduces the
+# same Pango font worker reports without loading the plug-in. Limit this to
+# intercepted calls originating in the uninstrumented system libraries.
+called_from_lib:libglib-2.0.so
+called_from_lib:libpangoft2-1.0.so
+called_from_lib:libfontconfig.so

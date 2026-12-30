@@ -1,0 +1,65 @@
+name: CD Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build release artifacts
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-2022]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/build-and-test
+      - name: Upload artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: soft-lotus-reverb-${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: build-release
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+      - name: Verify downloaded archives and installers
+        shell: bash
+        run: |
+          for os in Linux macOS Windows; do
+            (cd "dist/soft-lotus-reverb-$os" && sha256sum --check "soft-lotus-reverb-$os.tar.gz.sha256")
+          done
+          (cd dist/soft-lotus-reverb-macOS && sha256sum --check soft-lotus-reverb-macOS.dmg.sha256)
+          (cd dist/soft-lotus-reverb-Windows && sha256sum --check soft-lotus-reverb-Windows.zip.sha256)
+      - name: Create release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          body: |
+            Soft Lotus Reverb is licensed under GPL-3.0-or-later.
+            [Corresponding source and pinned submodule](${{ github.server_url }}/${{ github.repository }}/tree/${{ github.ref_name }}) · [Build instructions](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/development.md)
+
+            Linux binaries require x86-64 and glibc 2.38 or later.
+          files: |
+            dist/**/*.tar.gz
+            dist/**/*.dmg
+            dist/**/*.zip
+            dist/**/*.sha256
+          fail_on_unmatched_files: true

@@ -1,0 +1,211 @@
+#pragma once
+
+#include "Palette.h"
+#include "../PresetPaths.h"
+#include "../SoftLotus.h"
+#include "IControls.h"
+#include "IVPresetManagerControls.h"
+#include <optional>
+#include <utility>
+
+// Derive the marker from the live host values, including bypassed stages
+// and the secondary parameters of compound controls.
+class HeaderPresetControl final : public iplug::igraphics::IVBakedPresetManagerControl
+{
+public:
+    using IVBakedPresetManagerControl::IVBakedPresetManagerControl;
+
+    void sync (SoftLotus& plugin, const softlotus::FactoryPreset& preset, bool canUndo)
+    {
+        if (undoButton->IsHidden() == canUndo)
+        {
+            undoButton->Hide (!canUndo);
+            OnResize();
+        }
+
+        const bool changed = preset.modified ([&] (int id) { return plugin.GetParam (id)->Value(); });
+        auto* button = presetButton();
+        const float width = button->GetRECT().W() - 12.f;
+        if (width != lastWidth || changed != lastChanged || lastName != preset.name)
+        {
+            lastName = preset.name;
+            lastWidth = width;
+            lastChanged = changed;
+            const auto style = button->GetStyle();
+            iplug::igraphics::IRECT measured;
+            const char* marker = changed ? " *" : "";
+            label = lastName + marker;
+            // Leave room for the edit marker and never split a UTF-8 code point.
+            size_t end = lastName.size();
+            while (end && GetUI()->MeasureText (style.labelText, label.c_str(), measured) > width)
+            {
+                do { --end; } while (end && (lastName[end] & 0xc0) == 0x80);
+                label = lastName.substr (0, end) + "..." + marker;
+            }
+        }
+        if (label != button->GetLabelStr()) button->SetLabelStr (label.c_str());
+    }
+
+    void OnResize() override
+    {
+        MakeRects (mRECT);
+        auto bounds = GetWidgetBounds();
+        const auto next = bounds.ReduceFromRight (34.f);
+        const auto previous = bounds.ReduceFromRight (34.f);
+        // Keep the arrow targets fixed when Undo appears or disappears.
+        const auto undo = undoButton && !undoButton->IsHidden() ? bounds.ReduceFromRight (34.f) : iplug::igraphics::IRECT {};
+        ForAllChildrenFunc ([&] (int index, IControl* child) {
+            if (child == undoButton)
+            {
+                child->SetTargetAndDrawRECTs (undo);
+                return;
+            }
+            const auto control = static_cast<ESubControl> (index);
+            child->SetTargetAndDrawRECTs (control == ESubControl::LeftButton ? previous
+                                          : control == ESubControl::RightButton ? next : bounds);
+        });
+    }
+
+    void OnAttached() override
+    {
+        IVBakedPresetManagerControl::OnAttached();
+        using namespace iplug::igraphics;
+        undoButton = AddChildControl (new UndoButton (IRECT {}, [this] (IControl* control) {
+            control->SetValue (0.);
+            plugin().undoPresetChange();
+        }, "", GetStyle()));
+        undoButton->SetTooltip ("Undo preset change")->Hide (true);
+        const auto lcd = presetButton()->GetStyle();
+        presetButton()->SetStyle (lcd.WithColor (kFG, softlotus::ui::palette::display)
+          .WithColor (kFR, softlotus::ui::palette::border)
+          .WithLabelText (lcd.labelText.WithFGColor (softlotus::ui::palette::displayInk).WithSize (16.f)));
+        SetTextEntryLength (48);
+        const auto bindStep = [this] (ESubControl button, int step) {
+            // Capture the sound at the click, before automation or another click
+            // can change it during the button animation.
+            auto* arrow = GetChild (static_cast<int> (button));
+            arrow->SetAnimationEndActionFunction (nullptr);
+            arrow->SetActionFunction ([this, step] (IControl* control) {
+                SplashClickActionFunc (control);
+                auto& p = plugin();
+                p.recallFactoryFromUI ((p.sessionSnapshot().slot + step + p.NPresets()) % p.NPresets());
+            });
+        };
+        bindStep (ESubControl::LeftButton, -1);
+        bindStep (ESubControl::RightButton, 1);
+        presetButton()->SetAnimationEndActionFunction ([this] (IControl*) { openMenu(); });
+    }
+
+    void OnPopupMenuSelection (iplug::igraphics::IPopupMenu* selection, int) override
+    {
+        if (!selection || !selection->GetChosenItem()) return;
+        const int action = selection->GetChosenItem()->GetTag();
+        handle ([&] {
+            auto& p = plugin();
+            if (action >= firstUser)
+                p.recallUserFromUI (users.at (action - firstUser));
+            else if (action >= firstFactory)
+                p.recallFactoryFromUI (action - firstFactory);
+            else if (p.sessionSnapshot().selection() != menuTarget)
+                return;
+            else if (action == saveAs || (action == renamePreset && menuTarget.user))
+            {
+                naming = PendingName { menuTarget, action == saveAs ? UserEdit::saveAs : UserEdit::rename };
+                GetUI()->CreateTextEntry (*this, iplug::igraphics::IText (16.f), mRECT,
+                                          action == saveAs ? "" : menuTarget.user.name.data());
+            }
+            else if (action == save && menuTarget.user)
+                p.editUserPreset (menuTarget, UserEdit::save);
+            else if (action == removePreset && menuTarget.user)
+            {
+                using namespace iplug::igraphics;
+                const std::string message = std::string ("Delete ") + menuTarget.user.name.data() + " from the preset library?";
+                GetUI()->ShowMessageBox (message.c_str(), "Delete preset", kMB_YESNO, [this, target = menuTarget] (EMsgBoxResult result) {
+                    if (result == kYES) handle ([&] { plugin().editUserPreset (target, UserEdit::erase); });
+                });
+            }
+        });
+    }
+
+    void OnTextEntryCompletion (const char* text, int) override
+    {
+        const auto pending = std::exchange (naming, std::nullopt);
+        if (!pending || !text || !*text) return;
+        handle ([&] { plugin().editUserPreset (pending->target, pending->action, text); });
+    }
+
+private:
+    class UndoButton final : public iplug::igraphics::IVButtonControl
+    {
+    public:
+        using IVButtonControl::IVButtonControl;
+        void DrawWidget (iplug::igraphics::IGraphics& g) override
+        {
+            IVButtonControl::DrawWidget (g);
+            const float x = mWidgetBounds.MW(), y = mWidgetBounds.MH();
+            const auto& ink = softlotus::ui::palette::accent;
+            g.DrawArc (ink, x, y + 1.f, 6.5f, -50.f, 200.f, nullptr, 1.8f);
+            g.FillTriangle (ink, x - 7.f, y, x - 6.5f, y - 7.f, x, y - 2.f);
+        }
+    };
+    iplug::igraphics::IControl* undoButton = nullptr;
+    using UserEdit = SoftLotus::UserEdit;
+    struct PendingName
+    {
+        SoftLotus::Selection target;
+        UserEdit action;
+    };
+    using Menu = iplug::igraphics::IPopupMenu;
+    enum { saveAs, save, renamePreset, removePreset, firstFactory, firstUser = firstFactory + softlotus::factoryPresets.size() };
+    std::string lastName, label;
+    float lastWidth = -1;
+    bool lastChanged = false;
+    Menu menu;
+    std::vector<softlotus::UserPreset> users;
+    SoftLotus::Selection menuTarget;
+    std::optional<PendingName> naming;
+
+    SoftLotus& plugin() { return *dynamic_cast<SoftLotus*> (GetDelegate()); }
+
+    iplug::igraphics::IVButtonControl* presetButton()
+    {
+        return static_cast<iplug::igraphics::IVButtonControl*> (GetChild (static_cast<int> (ESubControl::PresetMenu)));
+    }
+
+    template<class Action> void handle (Action action)
+    {
+        try { action(); }
+        catch (const std::exception& e)
+        {
+            GetUI()->ShowMessageBox (e.what(), "Soft Lotus presets", iplug::igraphics::kMB_OK);
+        }
+    }
+
+    void openMenu()
+    {
+        auto& p = plugin();
+        menuTarget = p.sessionSnapshot().selection();
+        menu.Clear();
+        users.clear();
+        handle ([&] { users = softlotus::presets::userLibrary().list(); });
+        auto* factory = new Menu();
+        menu.AddItem ("Factory", factory);
+        for (int i = 0; i < p.NPresets(); ++i)
+            factory->AddItem (new Menu::Item (p.GetPresetName (i), 0, firstFactory + i))
+                ->SetChecked (!menuTarget.user && menuTarget.slot == i);
+        auto* personal = new Menu();
+        menu.AddItem ("User", personal);
+        if (users.empty()) personal->AddItem ("No user presets", -1, Menu::Item::kDisabled);
+        for (int i = 0; i < static_cast<int> (users.size()); ++i)
+            personal->AddItem (new Menu::Item (users[i].name.data(), 0, firstUser + i))->SetChecked (users[i] == menuTarget.user);
+        const bool stored = std::find (users.begin(), users.end(), menuTarget.user) != users.end();
+        menu.AddSeparator();
+        menu.AddItem (new Menu::Item ("Save As...", 0, saveAs));
+        menu.AddItem (new Menu::Item ("Save", 0, save))->SetEnabled (stored);
+        menu.AddItem (new Menu::Item ("Rename...", 0, renamePreset))->SetEnabled (stored);
+        menu.AddItem (new Menu::Item ("Delete...", 0, removePreset))->SetEnabled (stored);
+        // Keep the preset list in the same place with and without Undo.
+        const auto anchor = presetButton()->GetRECT().Union (undoButton->GetRECT());
+        GetUI()->CreatePopupMenu (*this, menu, anchor);
+    }
+};

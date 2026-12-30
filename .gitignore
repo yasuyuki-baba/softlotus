@@ -1,0 +1,41 @@
+# Build outputs
+/build/
+/build-*/
+/cmake-build-*/
+/dist/
+/Testing/
+__pycache__/
+
+# CMake / generated files
+/CMakeFiles/
+/CMakeCache.txt
+/cmake_install.cmake
+/compile_commands.json
+/install_manifest.txt
+
+# IDE / editor state
+/.vscode/
+/.idea/
+/.DS_Store
+/Thumbs.db
+*.swp
+*.swo
+
+# Native build artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.app
+*.vst3
+*.component
+*.xcworkspace
+*.xcodeproj
+*.user
+*.suo
+*.VC.db
+*.opendb

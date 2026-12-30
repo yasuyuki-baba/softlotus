@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SoftLotus version="3" name="Velvet Haze">
+  <decay>2.6</decay>
+  <predelay>0</predelay>
+  <feedback>0</feedback>
+  <compOn>1</compOn>
+  <compThreshold>-6</compThreshold>
+  <compRatio>4</compRatio>
+  <compAttack>9</compAttack>
+  <compLevel>10</compLevel>
+  <eqOn>1</eqOn>
+  <eqLow>1</eqLow>
+  <eqMid>4</eqMid>
+  <eqFrequency>6300</eqFrequency>
+  <eqHigh>5</eqHigh>
+  <eqLevel>0</eqLevel>
+  <delayOn>0</delayOn>
+  <delayLeft>250</delayLeft>
+  <delayRight>380</delayRight>
+  <delayMix>70</delayMix>
+  <delayLevel>0</delayLevel>
+  <reverbOn>1</reverbOn>
+  <reverbHigh>5</reverbHigh>
+  <reverbMix>100</reverbMix>
+  <reverbLevel>2</reverbLevel>
+  <symOn>1</symOn>
+  <symSpeed>0.5</symSpeed>
+  <symDepth>85</symDepth>
+  <symMix>100</symMix>
+  <symLevel>0</symLevel>
+  <outputMix>55</outputMix>
+  <compInfiniteRatio>0</compInfiniteRatio>
+  <modPre>1</modPre>
+  <reverbDelay>108</reverbDelay>
+  <thresholdTrim>2</thresholdTrim>
+  <delayPan>0</delayPan>
+  <reverbShare>50</reverbShare>
+  <parallelMix>50</parallelMix>
+  <parallelLevel>0</parallelLevel>
+  <parallelOn>0</parallelOn>
+  <reverbFirst>0</reverbFirst>
+  <shimmer>0</shimmer>
+  <delaySync>0</delaySync>
+  <delayLeftNote>9</delayLeftNote>
+  <delayRightNote>10</delayRightNote>
+</SoftLotus>

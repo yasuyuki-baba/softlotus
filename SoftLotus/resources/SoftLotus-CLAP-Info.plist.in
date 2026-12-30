@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>English</string>
+	<key>CFBundleExecutable</key>
+	<string>SoftLotus</string>
+	<key>CFBundleGetInfoString</key>
+	<string>Soft Lotus Reverb v@SOFTLOTUS_VERSION@ Copyright 2026 babab</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.yasuyuki-baba.clap.SoftLotus</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Soft Lotus Reverb</string>
+	<key>CFBundlePackageType</key>
+	<string>BNDL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@SOFTLOTUS_VERSION@</string>
+	<key>CFBundleSignature</key>
+	<string>Slts</string>
+	<key>CFBundleVersion</key>
+	<string>@SOFTLOTUS_VERSION@</string>
+	<key>CSResourcesFileMapped</key>
+	<true/>
+	<key>LSMinimumSystemVersion</key>
+	<string>@SOFTLOTUS_MACOS_MIN@</string>
+</dict>
+</plist>

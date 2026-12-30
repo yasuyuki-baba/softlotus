@@ -1,0 +1,30 @@
+#include <winver.h>
+#include "SoftLotusVersion.h"
+
+"Roboto-Regular.ttf" TTF "fonts/Roboto-Regular.ttf"
+
+1 VERSIONINFO
+FILEVERSION SOFTLOTUS_FILE_VERSION
+PRODUCTVERSION SOFTLOTUS_FILE_VERSION
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "babab"
+            VALUE "FileDescription", "Soft Lotus Reverb"
+            VALUE "FileVersion", PLUG_VERSION_STR
+            VALUE "ProductName", "Soft Lotus Reverb"
+            VALUE "ProductVersion", PLUG_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

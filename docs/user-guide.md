@@ -1,0 +1,149 @@
+# Soft Lotus user guide
+
+[Overview and audio](../README.md) · [Installation](INSTALL.md)
+
+For a mono guitar track, select **mono to stereo** in a host that offers this layout. The dry signal reaches both channels at its original level, while the delay and reverb can spread across the stereo field. With a mono output, the plug-in averages the left and right returns. Stereo in and out remains the default.
+
+In Basic or Advanced, click the lotus icon or **Soft Lotus** in the upper left to see the build version. Click again or move the pointer away to bring back the logo.
+
+## Choose a preset
+
+Click the green preset name display to open the library. Use the **<** and **>** buttons to its right to step through the factory presets in either view.
+
+| No. | Preset | What to try | How it works |
+|---|---|---|---|
+| 1 | **Soft Lotus** (default) | Hold a chord on a string pad or a mellow brass patch. Listen for the sound to grow wider and deeper as it rings out. | A 3.4-second reverb feeds eighth and dotted eighth echoes, followed by Symphonic. |
+| 2 | Lotus Choir | Hold a chord, then mute the strings to hear the upper voices bloom. | A 42 ms pre-delay leads into an 8.4-second reverb with 68% Shimmer. Gentle echoes and slow Symphonic motion let the voices hang together. |
+| 3 | Endless Bloom | Swell into a chord and leave space before the next change. | A 14-second decay with 38% Shimmer and slow 0.5 Hz Symphonic lets the upper voice linger behind the chord. |
+| 4 | Prism Drift | Pick a high melody and let the last note ring. | Stereo delays repeat the 5.6-second tail with 95% Shimmer. Symphonic at 0.9 Hz adds a slow shimmer behind the dry notes. |
+| 5 | Velvet Haze | Pick an arpeggio or let chords ring under a vocal. The notes spread into a warm, string-like backing. | A 4:1 compressor with a 9 ms attack feeds Symphonic and a 2.6-second reverb. |
+| 6 | Crystal Rain | Pick a clean arpeggio and listen for each note above the echoes. | Symphonic feeds parallel eighth and quarter note echoes and a 3-second reverb with 30 ms of pre-delay. |
+
+The first three presets start fully wet. For dream pop, try the last three with a clean guitar. **Mix** in Basic blends in the original attack. Prism Drift and Crystal Rain start at 45% wet (55% dry), and Velvet Haze starts at 55% wet (45% dry). Turn Mix up to 100% to hear the effect alone.
+
+In Soft Lotus, Symphonic uses three modulated voices across the stereo field. The left and right channels each share the center voice. When Reverb and Symphonic are both active, soft reflections spread out to the sides about 34 ms later. Lower either stage’s Mix to zero to remove this extra width. The original input at Output Mix stays unchanged. For stage settings, measurements and reference clip boundaries, see the [sound design notes](sound-design.md).
+
+## Adjust the sound in Basic
+
+| From left | Knob | Effect |
+|---|---|---|
+| 1 | Symphonic | Set the Symphonic Mix from 0% to 100%. Speed and Depth stay fixed. |
+| 2 | Echo | Set Stereo Delay Mix from 0% to 100%. Use Advanced to change feedback and timing. |
+| 3 | Decay | Reverb decay time from 0.3 to 40 seconds, shared with Advanced Decay. |
+| 4 | Tone | Set Reverb High Decay from 1 to 10. Turn clockwise to let high frequencies ring longer. EQ stays fixed. |
+| 5 | Shimmer | Blend in four choir voices one octave above the reverb tail. At 0% the octave path is off. Above 50%, the octave also gets progressively brighter. |
+| 6 | Mix | Balance the original input and the complete effects chain. 0% is dry, 50% blends them equally, and 100% is fully processed. |
+
+Each knob follows one Advanced parameter, including changes from presets and automation. Double-click a knob to restore its parameter default. Hold Shift while scrolling for finer adjustments to continuous controls such as Decay.
+
+Click a numeric value in Basic or Advanced to type a setting. Both `3.4` and `3,4` set Decay to 3.4 seconds. Press Enter to apply the value or Escape to cancel.
+
+Tone moves in ten steps. Tone, Decay and Shimmer are dimmed when Reverb is off.
+
+Click DELAY in the signal flow to enable Echo on Velvet Haze. Chain PreDelay and Output Mix stay available regardless of stage switches.
+
+Basic and Advanced share the window width and remember their heights separately. Closing and reopening the editor on the same plug-in instance keeps the selected view.
+
+An asterisk beside the preset name (for example, `Soft Lotus *`) means the current settings differ from that preset. Select the same preset again from **Factory** or **User** to reload its library settings, including bypassed stages. The asterisk also clears if you manually restore every value.
+
+### Recover an edited sound
+
+When you leave an edited sound using the arrows or preset menu, **↶ Undo preset change** appears beside the preset name. Click it to recover your edits, even after browsing several presets. This also works after reselecting the same preset.
+
+A and B each remember one edited sound. If you edit a second sound before clicking **↶**, click it again to return to that second edit. You can close and reopen the editor without losing this temporary backup. Loading a project clears it. Use **Save As** to keep a sound in your library.
+
+### Save your own presets
+
+Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. **User** lists your saved sounds. Select **Save As** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
+
+If the DAW recalls a different preset or A/B side while you enter a name or confirm a deletion, Soft Lotus cancels the pending change. Reopen the menu on the sound you want to edit.
+
+A session keeps your sound even if its file changes or disappears. Use **Save As** to keep a separate copy. Selecting a user preset from the menu loads the current file.
+
+The plug-in creates two folders under the following per-user locations.
+
+| Platform | Preset directory |
+|---|---|
+| Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets` or `~/.config/Soft Lotus/Presets` |
+| macOS | `~/Library/Application Support/Soft Lotus/Presets` |
+| Windows | `%LOCALAPPDATA%\Soft Lotus\Presets` |
+
+Each new instance installs missing **Factory** XML files and reads the existing files. A valid local edit takes effect in the next instance. A missing or unreadable sound falls back to the embedded version. Upgrades replace only unchanged copies of known older factory sounds. They preserve local edits and your User library. To restore a distributed sound, move its XML file out of Factory and open a new instance. The plug-in writes your own sounds to **User**, one XML file per sound.
+
+When loading Factory and User XML, the plug-in ignores extra fields. Saving or renaming a user preset writes only the current settings and drops those extra fields.
+
+The User folder also contains `.softlotus.lock` to coordinate changes across instances. Leave this file in place. If another instance is writing, try again when it finishes. If the preset has changed, use **Save As** to keep your edits or reload the updated preset.
+
+### Compare two sounds
+
+A starts with your current sound. Switch to **B** for the first time to hear the selected preset without your edits. To start B from your edited sound instead, click **A > B** before switching. You can now adjust B and alternate between A and B in either view.
+
+Each side keeps its own preset and edits. Preset selection affects only the active side. **A > B** or **B > A** overwrites the other side without switching. The two sides share the running reverb and delay tails.
+
+Saving a plug-in session stores both sounds and the active side. Reopening it restores the preset name and saved parameter values.
+
+### Read the visualizer in Basic
+
+Input spreads the waves and sends petals drifting outward. Their glow follows the output. Longer Decay keeps petals visible longer. Modulation depth increases color saturation. Turning Mix toward dry fades the colors to silver.
+
+Play a short chord and watch for small groups of petals opening on either side. The two delay times set when they appear, following the project tempo when Sync is on. **Delay Mix** controls their brightness. At zero **Feedback**, each side blooms once. Raise Feedback to see fading repeats alternate sides. Bypass Delay to stop the repeats.
+
+The colors follow the active stages, including changes you make in Advanced.
+
+| Reverb | Symphonic on | Symphonic off |
+|---|---|---|
+| Reverb on | Blue-violet and pink | Deep blue |
+| Reverb off | Lavender | Silver |
+
+### Edit individual stages in Advanced
+
+| Stage | Controls and settings |
+|---|---|
+| Compressor | ON, Threshold (dB), Ratio, Attack (ms) and Level (dB). The Threshold slider shows the sum of the DAW Threshold and Threshold Trim parameters, from -60 to 0 dB. Editing the slider uses trim only outside the original -48 to -6 dB range. Select 2:1, 4:1, 8:1 or ∞:1 from the Ratio menu. The DAW still exposes Infinite Ratio separately. Attack still controls how quickly gain reduction takes effect. Release is fixed at 120 ms. |
+| Equalizer | ON, Low Gain, Mid Gain, Mid Frequency, High Gain and Level. The low and high shelves are centered at 280.6 Hz and 6349.6 Hz. Mid-band Q is 1.0. |
+| Stereo Delay | ON, Sync, left and right times, Mix and Level. Feedback sets the repeat amount. Balance L/R attenuates the opposite channel of the repeats. L=R is centered. L and R indicate the favored channel. Positive DAW values favor the right. |
+| Reverb | ON, PreDelay, Decay, High Decay (1-10 menu), Shimmer, Mix and Level. PreDelay (0-335 ms) delays only the reverb send. |
+| Symphonic | ON, Speed, Depth, Mix and Level. |
+| Output | Chain PreDelay (0-120 ms) delays the processed signal after EQ. Three extra controls appear in parallel routing and become active when Delay or Reverb is on. Output Mix controls the same blend as Basic Mix. The first three presets start at 100% wet, Prism Drift and Crystal Rain at 45%, and Velvet Haze at 55%. |
+
+### Sync echoes to the song
+
+In **Advanced → Stereo Delay**, turn on **Sync** and choose **Left Note** and **Right Note** independently. Choose a length from 1/1 to 1/32. **D** means dotted (one and a half times the length) and **T** means triplet (two thirds). At 120 BPM, 1/8 gives 250 ms and 1/8D gives 375 ms.
+
+Soft Lotus, Lotus Choir and Prism Drift start with 1/8 on the left and 1/8D on the right. Crystal Rain uses 1/8 and 1/4. Endless Bloom uses fixed times. Velvet Haze starts with Delay and Sync off.
+
+Turn Sync off to return to **Left Delay** and **Right Delay** in milliseconds. Both sets of values are saved. Tempo changes leave the preset unedited. Sync starts at 120 BPM until the host supplies a tempo. If tempo information drops out, VST3, CLAP and AU keep the last valid tempo. Each tap is limited to 12 seconds.
+
+## Signal flow
+
+Basic and Advanced share a signal flow strip below the preset selector. Click a block to switch that effect on or off. Dimmed blocks are bypassed. The strip follows the preset, routing and modulation position. Stacked Delay and Reverb blocks indicate parallel processing.
+
+Stage switches fade over 30 ms. Switching Delay fully off clears its history. Stereo Delay time and Chain PreDelay changes crossfade between fixed read positions to keep the echoes in tune.
+
+The original input splits off before high-frequency emphasis. The processed signal gets a complementary treble cut before peak limiting. These filters slightly color the sound even with all five stages off. For the original input, set Mix to 0% or bypass the plug-in in your host. **Output Mix** (Basic **Mix**) blends it with the processed signal after the peak limiter. At 100%, you hear the full chain, including any direct sound retained by individual stages.
+
+![Signal path from input through Compressor, EQ, Chain PreDelay, selected routing and peak limiter to Output Mix, with a detail of the parallel delay and reverb branches](signal-flow.svg)
+
+Turning Reverb off fades the stage out over 30 ms and clears its tail. When you switch it back on, notes played while it was off stay out of the reverb. To let the tail ring out, leave Reverb on and mute the strings.
+
+### Delay, reverb and modulation order
+
+Click **Routing** at the right end of the signal flow in Basic or Advanced. Choose a diagram to set the order of all three effects together. The highlighted row shows the current route. Click outside the menu to cancel.
+
+| Row | Signal path |
+|---|---|
+| 1 | Delay → Reverb → Symphonic |
+| 2 | Delay → Symphonic → Reverb |
+| 3 | Reverb → Delay → Symphonic |
+| 4 | Symphonic → Reverb → Delay |
+| 5 | (Delay + Reverb) → Symphonic |
+| 6 | Symphonic → (Delay + Reverb) |
+
+**Soft Lotus**, **Lotus Choir** and **Prism Drift** use the third row. Their echoes repeat the reverb tail. **Endless Bloom** uses the first row so its 14-second reverb blends the echoes together.
+
+In the last two rows, both effects receive the same signal. Their individual Mix controls scale the wet returns. **Reverb Share** blends those returns from delay only (0%) to reverb only (100%). **Parallel Mix** blends that result with the signal entering the pair, which already includes any upstream processing. **Parallel Level** sets the gain of the combined signal. Switching to a serial route hides these three controls and keeps their settings.
+
+## Migrate older sessions
+
+- **Tempo sync** adds three controls after the existing 40 parameters. Sessions from the previous six- and nine-program banks and older user XML files open with Sync off, preserving their millisecond times. Reselect a factory preset to use its new settings.
+- **JUCE 0.1.x** sessions need the old plug-in to reproduce their original sound. The iPlug2 version has a different plug-in ID and state format. To migrate, duplicate the session, set the corresponding parameters and automation on a new instance, and verify playback.

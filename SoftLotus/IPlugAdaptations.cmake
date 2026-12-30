@@ -1,0 +1,157 @@
+include("${CMAKE_CURRENT_LIST_DIR}/AdaptSource.cmake")
+
+# Adapt only build-tree copies. Leave the submodule and external checkouts intact.
+function(softlotus_adapt_source target path)
+  set(original "${IPLUG2_DIR}/${path}")
+  get_target_property(sources ${target} INTERFACE_SOURCES)
+  if(NOT original IN_LIST sources)
+    message(FATAL_ERROR "Expected ${original} in ${target} sources")
+  endif()
+  get_filename_component(name "${path}" NAME)
+  set(copy "${CMAKE_CURRENT_BINARY_DIR}/${name}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
+  file(READ "${original}" source)
+  if(ARGC EQUAL 3)
+    cmake_language(CALL "${ARGV2}" source)
+  else()
+    softlotus_replace_exact(source 1 "${ARGV2}" "${ARGV3}")
+    set(source "#include \"ParameterText.h\"\n${source}")
+  endif()
+  file(CONFIGURE OUTPUT "${copy}" CONTENT "@source@" @ONLY)
+  list(REMOVE_ITEM sources "${original}")
+  set_property(TARGET ${target} PROPERTY INTERFACE_SOURCES "${sources};${copy}")
+endfunction()
+
+# All three hosts and IGraphics call IParam::StringToValue.
+softlotus_adapt_source(iPlug2::IPlug IPlug/IPlugParameter.cpp
+  "v = atof(str);" "v = softlotus::parseParameterText(str, GetLabel()).value_or(Value());")
+softlotus_adapt_source(iPlug2::IGraphics IGraphics/Controls/ITextEntryControl.cpp
+  "stbKey == '.'" "stbKey == '.' || stbKey == ','")
+
+# The pinned CLAP adapter owns a private queue shared by process and flush.
+# Compile its cpp beside the adapted header so quoted includes use the same
+# definition as the plug-in, including when an external IPLUG2_DIR is used.
+if(IPLUG2_CLAP_SUPPORTED)
+  set(clap_header "${IPLUG2_DIR}/IPlug/CLAP/IPlugCLAP.h")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${clap_header}")
+  file(READ "${clap_header}" adapted)
+  softlotus_replace_exact(adapted 1 "IPlugQueue<ParamToHost> mParamValuesToHost"
+    [=[protected:
+  void SupersedePendingValues(uint64_t lanes = ~uint64_t{0}) { mParamValuesToHost.supersedeValues(lanes); }
+  bool TakeFlushRetry() { return mParamValuesToHost.takeRetryRequest(); }
+  // Allow the plug-in to defer host automation until its sample offset.
+  clap_process_status ProcessClapAudio(const clap_process* block) noexcept { return IPlugCLAP::process(block); }
+  void FlushClapOutput(const clap_output_events* events) noexcept { ProcessOutputParams(events); }
+  void RestartClapTail() noexcept { mTailCount = 0; }
+  void FlushClapTail(int samples) noexcept
+  {
+    if (samples == GetTailSize()) return;
+    // Notify now and consume any pending notification from reset().
+    IPlugProcessor::SetTailSize(samples);
+    mTailUpdate = false;
+    GetClapHost().tailChanged();
+  }
+private:
+  softlotus::ClapEdits<ParamToHost> mParamValuesToHost]=])
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/IPlugCLAP.h"
+    CONTENT "#include \"ClapEdits.h\"\n@adapted@" @ONLY)
+  include(ClapProcessing.cmake)
+  include(ClapEditor.cmake)
+  function(softlotus_adapt_clap variable)
+    set(contents "${${variable}}")
+    softlotus_adapt_clap_processing(contents)
+    softlotus_adapt_clap_editor(contents)
+    set(${variable} "${contents}" PARENT_SCOPE)
+  endfunction()
+  softlotus_adapt_source(iPlug2::CLAP IPlug/CLAP/IPlugCLAP.cpp softlotus_adapt_clap)
+endif()
+
+# AU bypass skips SoftLotus::ProcessBlock. Sanitize the dry signal even for
+# in-place buffers and duplicate the connected input for mono-to-stereo.
+function(softlotus_adapt_bypass variable)
+  set(original [=[  else
+    IPlugProcessor::ProcessBlock(mScratchData[ERoute::kInput].Get(), mScratchData[ERoute::kOutput].Get(), nFrames);]=])
+  set(adapted "${${variable}}")
+  softlotus_replace_exact(adapted 1 "${original}" [=[  else
+  {
+    const auto inputs = mScratchData[ERoute::kInput].Get();
+    auto** outputs = mScratchData[ERoute::kOutput].Get();
+    const int connected = NInChansConnected();
+    const int first = IsChannelConnected(ERoute::kInput, 0) ? 0 : 1;
+    for (int channel = 0; channel < MaxNChannels(ERoute::kOutput); ++channel)
+    {
+      if (!IsChannelConnected(ERoute::kOutput, channel)) continue;
+      const auto* dry = connected ? inputs[connected == 1 ? first : channel] : nullptr;
+      for (int i = 0; i < nFrames; ++i)
+        outputs[channel][i] = dry && std::isfinite(dry[i]) ? dry[i] : sample{};
+    }
+  }]=])
+  set(${variable} "#include <cmath>\n${adapted}" PARENT_SCOPE)
+endfunction()
+softlotus_adapt_source(iPlug2::IPlug IPlug/IPlugProcessor.cpp softlotus_adapt_bypass)
+
+if(APPLE)
+  if(NOT TARGET SoftLotus-au OR NOT TARGET iPlug2::AUv2)
+    message(FATAL_ERROR "Configure the SoftLotus AU target before adapting the iPlug2 AUv2 sources")
+  endif()
+  # AU hosts may query TailTime before the next idle tick. Keep notification
+  # delivery on the main thread while querying the live parameters on demand.
+  set(au_header "${IPLUG2_DIR}/IPlug/AUv2/IPlugAU.h")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${au_header}")
+  file(READ "${au_header}" adapted)
+  softlotus_replace_exact(adapted 1 "  void InformListeners(" [=[protected:
+  virtual double GetAUTailTime() const = 0;
+  void InformHostOfTailChange() { InformListeners(kAudioUnitProperty_TailTime, kAudioUnitScope_Global); }
+private:
+  void InformListeners(]=])
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/IPlugAU.h" CONTENT "@adapted@" @ONLY)
+  function(softlotus_adapt_au variable)
+    set(result "${${variable}}")
+    softlotus_replace_exact(result 1 [=[        if (GetTailIsInfinite())
+          *((Float64*) pData) = std::numeric_limits<double>::infinity();
+        else
+          *((Float64*) pData) = static_cast<double>(GetTailSize()) / GetSampleRate();]=]
+      "        *((Float64*) pData) = GetAUTailTime();")
+    # OnPresetsModified notifies after a successful recall, for both editor
+    # and host selections. Skip the adapter's earlier notification of the old slot.
+    softlotus_replace_exact(result 1 "  InformListeners(propID, scope);"
+      [=[  if (propID != kAudioUnitProperty_PresentPreset && propID != kAudioUnitProperty_CurrentPreset)
+    InformListeners(propID, scope);]=])
+    softlotus_replace_exact(result 1 "      RestorePreset(presetIdx);"
+      [=[      if (!RestorePreset(presetIdx)) return kAudioUnitErr_InvalidPropertyValue;
+      if (propID == kAudioUnitProperty_CurrentPreset) InformListeners(propID, scope);]=])
+    # A null inValue asks for the current value. The other form formats a
+    # caller-supplied value without changing the parameter.
+    softlotus_replace_exact(result 1 [=[        ENTER_PARAMS_MUTEX
+        GetParam(pSFV->inParamID)->GetDisplay(*(pSFV->inValue), false, mParamDisplayStr);]=]
+      [=[        if (pSFV->inParamID >= static_cast<AudioUnitParameterID>(NParams())) return kAudioUnitErr_InvalidParameter;
+        ENTER_PARAMS_MUTEX
+        const auto* param = GetParam(pSFV->inParamID);
+        if (pSFV->inValue) param->GetDisplay(*pSFV->inValue, false, mParamDisplayStr);
+        else param->GetDisplay(mParamDisplayStr);]=])
+    softlotus_replace_exact(result 1 "          CStrLocal cStr(pVFS->inString);"
+      [=[          if (pVFS->inParamID >= static_cast<AudioUnitParameterID>(NParams())) return kAudioUnitErr_InvalidParameter;
+          CStrLocal cStr(pVFS->inString);]=])
+    # Each block starts with a fresh ITimeInfo. Preserve the last valid tempo
+    # when the host omits its callback, returns an error or supplies invalid data.
+    softlotus_replace_exact(result 1 [=[  if (mHostCallbacks.beatAndTempoProc)
+  {
+    double currentBeat = 0.0, tempo = 0.0;
+    mHostCallbacks.beatAndTempoProc(mHostCallbacks.hostUserData, &currentBeat, &tempo);
+
+    if (tempo > 0.0)
+      timeInfo.mTempo = tempo;]=]
+      [=[  timeInfo.mTempo = GetTempo();
+  if (mHostCallbacks.beatAndTempoProc)
+  {
+    double currentBeat = 0.0, tempo = 0.0;
+    const auto status = mHostCallbacks.beatAndTempoProc(mHostCallbacks.hostUserData, &currentBeat, &tempo);
+    if (status != noErr)
+      currentBeat = 0.0;
+    else if (std::isfinite(tempo) && tempo > 0.0)
+      timeInfo.mTempo = tempo;]=])
+    set(${variable} "#include <cmath>\n${result}" PARENT_SCOPE)
+  endfunction()
+  softlotus_adapt_source(iPlug2::AUv2 IPlug/AUv2/IPlugAU.cpp softlotus_adapt_au)
+  set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/IPlugAU.cpp" PROPERTIES LANGUAGE OBJCXX)
+endif()

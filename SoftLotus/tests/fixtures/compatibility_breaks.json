@@ -1,0 +1,88 @@
+{
+  "breaks": [
+    {
+      "change_id": "six-factory-programs",
+      "policy": "breaking",
+      "reason": "Retire Staccato Vibe, Sweet Swirl and Chords-Clouds. Warm Strings and Symphonic Hall become Velvet Haze and Crystal Rain at zero-based slots 4 and 5. Lotus Choir has a longer, slower tail.",
+      "migration": "SLP4 reads both sides of SLP3 sessions and preserves their values. Retired slots use Soft Lotus as the factory reference. Check host program automation against the new order. Unchanged shipped XML upgrades in place for matching names. The renamed programs install as new files and leave old files untouched.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "soft-lotus-reverb-first",
+      "policy": "compatible",
+      "reason": "Factory slots 0, 1 and 3 now repeat the reverb tail before Symphonic. Parameter IDs and host defaults stay unchanged.",
+      "migration": "Upgrade exact copies of the previous factory XML on startup. Keep edited presets and saved session values. Reselect Soft Lotus, Lotus Choir or Prism Drift to use the new order.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "iplug2-plugin-identity-and-state",
+      "policy": "breaking",
+      "reason": "The iPlug2 VST3/AU uses a new plugin identity, parameter mapping and native parameter serialization. JUCE sessions, state chunks, presets and automation do not load into the new plugin.",
+      "migration": "Keep SoftLotus Reverb 0.1.x installed for existing sessions. In a copy of the session, add SoftLotus Reverb 0.2.x, transfer the 11 parameter values and recreate automation, then verify playback before removing the old instance.",
+      "effective_version": "0.2.0"
+    },
+    {
+      "change_id": "simplified-signal-path",
+      "policy": "breaking",
+      "reason": "Retired global controls and the pitch, duck and delayed lift stages change the sound of existing presets. The 28 active parameters now have contiguous host IDs.",
+      "migration": "Render existing tracks with the earlier build to preserve their sound. Reassign old automation lanes to the new IDs. Saved 11- and 36-value states migrate on load. Adjust individual effect mixes and Symphonic in the new build.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "four-factory-programs",
+      "policy": "breaking",
+      "reason": "The four-program factory bank opened on the original version of Soft Lotus. The other three programs received new effect settings.",
+      "migration": "Remap zero-based program changes 4, 14, 1 and 19 to 0, 1, 2 and 3 respectively. Save earlier sounds as parameter states with the earlier build.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "three-factory-programs",
+      "policy": "breaking",
+      "reason": "Zero-based program 0 was renamed to Soft Lotus and retains its sound. Programs 1 and 2 now load Pearly Chords and Staccato Vibe. Program 3 was removed. The format and IDs of saved parameters are unchanged.",
+      "migration": "For sessions that select Bright Lift Vox, Pad Bloom or Infinite Bloom using program changes, save their parameter states with the earlier build and load those states with the new build. Replace the corresponding program changes with the saved states.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "hall-width-gain-normalization",
+      "policy": "breaking",
+      "reason": "Normalizing the stereo width matrix reduces the Hall wet signal to one third of its old level. Saved states still load, but presets with Hall enabled render a quieter hall.",
+      "migration": "Render with the earlier build to reproduce the previous effect balance exactly. Adjust the hall mix or downstream gain in copied sessions for the new balance.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "reverb-decay-40-seconds",
+      "policy": "breaking",
+      "reason": "Decay ID 0 now spans 0.3-40 seconds. Normalized automation from earlier development builds maps to longer times.",
+      "migration": "Re-enter automation in seconds if needed. Factory presets and saved values in seconds retain their durations.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "eq-shelves-and-mid-width",
+      "policy": "breaking",
+      "reason": "The wider Q=1.0 mid band and reciprocal shelves change the sound of patches with EQ enabled.",
+      "migration": "Use the earlier build for an exact render or adjust the EQ gains by ear. Parameter IDs and preset values are unchanged.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "single-reverb",
+      "policy": "breaking",
+      "reason": "Removing Vocal and Mild Motion retires parameter ID 34 and zero-based program 4. Sessions saved with 42 parameters are incompatible.",
+      "migration": "Render old sessions with the earlier build. Remap automation IDs 35-41 to 34-40 and programs 5-8 to 4-7. Existing XML loads with the single reverb sound.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "choir-shimmer",
+      "policy": "compatible",
+      "reason": "Append Shimmer at ID 41 and Lotus Choir at slot 8. Use SLP2 to distinguish this state from the retired 42-value layout.",
+      "migration": "Load 41-value SLP1 sessions and version 1 XML with Shimmer off. Preserve active and alternate sounds and user references. Earlier builds cannot read new states.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "symphonic-only-bank",
+      "policy": "breaking",
+      "reason": "Remove Chorus and AMD, replace Pearly Chords and Lush Strings, and group the Shimmer programs first. SLP3 uses 40 parameters.",
+      "migration": "Render earlier sessions with the previous build. Reload XML by name, ignoring retired fields. Remap automation IDs 32-41 to 30-39 and reselect programs by name.",
+      "effective_version": "unreleased"
+    }
+  ]
+}

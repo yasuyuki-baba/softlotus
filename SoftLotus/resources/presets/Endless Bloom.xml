@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SoftLotus version="3" name="Endless Bloom">
+  <decay>14</decay>
+  <predelay>0</predelay>
+  <feedback>36</feedback>
+  <compOn>1</compOn>
+  <compThreshold>-40</compThreshold>
+  <compRatio>2</compRatio>
+  <compAttack>1.1</compAttack>
+  <compLevel>15</compLevel>
+  <eqOn>1</eqOn>
+  <eqLow>1</eqLow>
+  <eqMid>-5</eqMid>
+  <eqFrequency>1000</eqFrequency>
+  <eqHigh>0</eqHigh>
+  <eqLevel>0</eqLevel>
+  <delayOn>1</delayOn>
+  <delayLeft>250</delayLeft>
+  <delayRight>380</delayRight>
+  <delayMix>25</delayMix>
+  <delayLevel>0</delayLevel>
+  <reverbOn>1</reverbOn>
+  <reverbHigh>7</reverbHigh>
+  <reverbMix>100</reverbMix>
+  <reverbLevel>0</reverbLevel>
+  <symOn>1</symOn>
+  <symSpeed>0.5</symSpeed>
+  <symDepth>60</symDepth>
+  <symMix>45</symMix>
+  <symLevel>5</symLevel>
+  <outputMix>100</outputMix>
+  <compInfiniteRatio>0</compInfiniteRatio>
+  <modPre>0</modPre>
+  <reverbDelay>45</reverbDelay>
+  <thresholdTrim>0</thresholdTrim>
+  <delayPan>0</delayPan>
+  <reverbShare>50</reverbShare>
+  <parallelMix>50</parallelMix>
+  <parallelLevel>0</parallelLevel>
+  <parallelOn>0</parallelOn>
+  <reverbFirst>0</reverbFirst>
+  <shimmer>38</shimmer>
+  <delaySync>0</delaySync>
+  <delayLeftNote>9</delayLeftNote>
+  <delayRightNote>10</delayRightNote>
+</SoftLotus>

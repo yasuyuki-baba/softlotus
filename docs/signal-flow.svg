@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="378" viewBox="0 0 960 378" role="img" aria-labelledby="title desc">
+  <title id="title">Soft Lotus signal flow</title>
+  <desc id="desc">The original input goes directly to Output Mix. The other path runs through Compressor, EQ, Chain PreDelay, the selected routing, and a peak limiter. In Parallel R+D, Reverb Share blends the delay and reverb returns. R+D Mix blends them with the pair input before R+D Level.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path fill="#80dfd0" d="M0 0 7 3.5 0 7Z"/>
+    </marker>
+    <marker id="direct" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path fill="#c8baff" d="M0 0 7 3.5 0 7Z"/>
+    </marker>
+    <style>
+      text { font: 16px Arial, sans-serif; fill: #f1f6f6; text-anchor: middle }
+      .heading { font-size: 14px; font-weight: bold; letter-spacing: 1.6px; fill: #91ded0; text-anchor: start }
+      .box { fill: #293840; stroke: #627a85 }
+      .mix { fill: #204440; stroke: #80dfd0 }
+      .wire, .bypass { fill: none; stroke-width: 2; stroke: #80dfd0; marker-end: url(#arrow) }
+      .bypass { stroke: #c8baff; marker-end: url(#direct) }
+      .label { fill: #d6caff; font-size: 15px }
+    </style>
+  </defs>
+  <rect width="960" height="378" rx="16" fill="#182126"/>
+  <text class="heading" x="24" y="30">SIGNAL PATH</text>
+  <text class="label" x="443" y="37">Original input</text>
+  <path class="bypass" d="M90 106V50H793V77"/>
+  <path class="wire" d="M72 106H114"/>
+  <circle cx="90" cy="106" r="4" fill="#c8baff"/>
+  <path class="wire" d="M237 106H262"/>
+  <path class="wire" d="M321 106H346"/>
+  <path class="wire" d="M451 106H476"/>
+  <path class="wire" d="M596 106H621"/>
+  <path class="wire" d="M715 106H740"/>
+  <path class="wire" d="M844 106H876"/>
+  <g class="box">
+    <rect x="116" y="79" width="121" height="54" rx="8"/>
+    <rect x="264" y="79" width="57" height="54" rx="8"/>
+    <rect x="348" y="79" width="103" height="54" rx="8"/>
+    <rect x="478" y="79" width="118" height="54" rx="8" class="mix"/>
+    <rect x="623" y="79" width="92" height="54" rx="8"/>
+    <rect x="742" y="79" width="102" height="54" rx="8" class="mix"/>
+  </g>
+  <text x="45" y="112">Input</text>
+  <text x="176" y="112">Compressor</text>
+  <text x="292" y="112">EQ</text>
+  <text x="400" y="102">Chain<tspan x="400" dy="19">PreDelay</tspan></text>
+  <text x="537" y="102">Selected<tspan x="537" dy="19">routing</tspan></text>
+  <text x="669" y="102">Peak<tspan x="669" dy="19">limiter</tspan></text>
+  <text x="793" y="102">Output<tspan x="793" dy="19">Mix</tspan></text>
+  <text x="911" y="112">Output</text>
+  <path d="M24 160H936" stroke="#42535c"/>
+  <text class="heading" x="24" y="189">INSIDE PARALLEL R+D</text>
+  <text class="label" x="360" y="204">Direct signal from the pair input</text>
+  <path class="bypass" d="M119 253V218H603V259"/>
+  <path class="wire" d="M119 288V253H165"/>
+  <path class="wire" d="M119 288V323H165"/>
+  <path d="M103 288H119" stroke="#80dfd0" stroke-width="2"/>
+  <circle cx="119" cy="288" r="4" fill="#c8baff"/>
+  <path class="wire" d="M310 253H343V276H373"/>
+  <path class="wire" d="M310 323H343V300H373"/>
+  <path class="wire" d="M487 288H545"/>
+  <path class="wire" d="M659 288H709"/>
+  <path class="wire" d="M823 288H853"/>
+  <g class="box">
+    <rect x="167" y="230" width="143" height="46" rx="8"/>
+    <rect x="167" y="300" width="143" height="46" rx="8"/>
+    <rect x="375" y="261" width="112" height="54" rx="8" class="mix"/>
+    <rect x="547" y="261" width="112" height="54" rx="8" class="mix"/>
+    <rect x="711" y="261" width="112" height="54" rx="8"/>
+  </g>
+  <text x="60" y="294">Pair input</text>
+  <text x="238" y="259">Stereo Delay</text>
+  <text x="238" y="329">Reverb</text>
+  <text x="431" y="284">Reverb<tspan x="431" dy="19">Share</tspan></text>
+  <text x="603" y="294">R+D Mix</text>
+  <text x="767" y="294">R+D Level</text>
+  <text x="900" y="294">Pair output</text>
+</svg>

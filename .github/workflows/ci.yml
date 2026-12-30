@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      thread_sanitizer:
+        description: Run the Linux concurrency tests under ThreadSanitizer
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    name: Build + VST3 and CLAP integration tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+      - name: Verify required docs
+        run: |
+          test -f docs/requirements.md
+          test -f docs/roadmap.md
+      - uses: ./.github/actions/build-and-test
+      - name: Check software denormal handling
+        run: |
+          cmake -S . -B build/software-flush -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSOFTLOTUS_BUILD_PLUGIN=OFF -DSOFTLOTUS_FORCE_SOFTWARE_FLUSH=ON
+          cmake --build build/software-flush --target softlotus-tests --parallel 4
+          ctest --test-dir build/software-flush -R '^softlotus-unit$' --output-on-failure --no-tests=error
+      - name: Check audio behavior and render listening samples
+        run: cmake --build build/native --config Release --target softlotus-behavior-run
+      - name: Upload audio behavior artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: behavior-linux
+          path: build/native/behavior/**
+          retention-days: 3
+      - name: Append listening checklist
+        if: always()
+        shell: bash
+        run: |
+          if [ -f build/native/behavior/listening-checklist.md ]; then
+            cat build/native/behavior/listening-checklist.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Listening checklist was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Check concurrent host and editor operations with ThreadSanitizer
+        if: github.event_name == 'workflow_dispatch' && inputs.thread_sanitizer
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: |
+          options=()
+          for sdk in VST3_SDK CLAP_SDK CLAP_HELPERS; do
+            options+=("-DFETCHCONTENT_SOURCE_DIR_${sdk}=$GITHUB_WORKSPACE/build/native/sdks/$sdk")
+          done
+          cmake --preset linux-tsan "${options[@]}"
+          cmake --build build/linux-tsan --parallel 3
+          ctest --test-dir build/linux-tsan -L concurrency --output-on-failure --no-tests=error
+
+  build-macos-release:
+    name: Build + Tests + Validate (macOS Release)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/build-and-test
+      - name: Check audio behavior and render listening samples
+        run: cmake --build build/native --config Release --target softlotus-behavior-run
+      - name: Upload audio behavior artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: behavior-macos
+          path: build/native/behavior/**
+          retention-days: 3
+      - name: Append listening checklist
+        if: always()
+        shell: bash
+        run: |
+          if [ -f build/native/behavior/listening-checklist.md ]; then
+            cat build/native/behavior/listening-checklist.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Listening checklist was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build-windows-release:
+    name: Build + Tests (Windows Release)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/build-and-test
+      - name: Check audio behavior and render listening samples
+        run: cmake --build build/native --config Release --target softlotus-behavior-run
+      - name: Upload audio behavior artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: behavior-windows
+          path: build/native/behavior/**
+          retention-days: 3
+      - name: Append listening checklist
+        if: always()
+        shell: bash
+        run: |
+          if [ -f build/native/behavior/listening-checklist.md ]; then
+            cat build/native/behavior/listening-checklist.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Listening checklist was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
