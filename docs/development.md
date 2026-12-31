@@ -118,7 +118,7 @@ Keep instrumented modules out of DAW search paths and release packages. Use the 
 
 ## CI and packaging
 
-CI runs on pushes to `main`, pull requests against any branch and manual dispatches. CI and release jobs cache the staged VST3 and CLAP SDKs by OS, architecture and the hash of the root `CMakeLists.txt`. Changing an SDK revision invalidates the cache. External actions are pinned to full commit SHAs.
+CI runs on pushes to `main`, pull requests against any branch and manual dispatches. CI and release jobs cache the staged VST3 and CLAP SDKs by OS, architecture and the hash of the root `CMakeLists.txt`. Changing an SDK revision invalidates the cache. External actions are pinned to full commit SHAs. If CTest, macOS validation or packaging fails, the check annotation includes an excerpt from the log. Open the failed step for the full output.
 
 CI and release builds use the same [build and test action](../.github/actions/build-and-test/action.yml). Add `-DSOFTLOTUS_BUILD_AUDITION=ON` to include the command-line renderer and its integration tests locally.
 

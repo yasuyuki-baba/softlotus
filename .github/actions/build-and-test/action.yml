@@ -76,24 +76,14 @@ runs:
 
     - name: Run tests
       shell: bash
-      run: ctest --test-dir build/native -C Release --output-on-failure --no-tests=error
+      run: bash .github/actions/build-and-test/check.sh "CTest failed" ctest --test-dir build/native -C Release --output-on-failure --no-tests=error
 
     - name: Validate macOS VST3 and Audio Unit with temporary preset libraries
       if: runner.os == 'macOS'
       shell: bash
-      run: |
-        if cmake --build build/native --config Release --target softlotus-validate > build/native/plugin-validation.log 2>&1; then
-          cat build/native/plugin-validation.log
-        else
-          status=$?
-          cat build/native/plugin-validation.log
-          details=$(tail -n 40 build/native/plugin-validation.log)
-          details=${details//%/%25}
-          details=${details//$'\r'/%0D}
-          details=${details//$'\n'/%0A}
-          printf '::error title=macOS plug-in validation failed::%s\n' "$details"
-          exit "$status"
-        fi
+      run: >-
+        bash .github/actions/build-and-test/check.sh "macOS plug-in validation failed"
+        cmake --build build/native --config Release --target softlotus-validate
 
     - name: Ensure Inno Setup 6 is available
       if: runner.os == 'Windows'
@@ -108,4 +98,6 @@ runs:
     - name: Check Release configuration, plug-in versions, archive contents and installers
       if: inputs.package == 'true'
       shell: bash
-      run: bash SoftLotus/scripts/package-release.sh "$RUNNER_OS"
+      run: >-
+        bash .github/actions/build-and-test/check.sh "Packaging failed"
+        bash SoftLotus/scripts/package-release.sh "$RUNNER_OS"
