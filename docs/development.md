@@ -146,7 +146,7 @@ Soft Lotus uses GPL-3.0-or-later. Every archive includes the GPL text and `licen
 
 The verifier checks both modules in the Linux and Windows archives. It matches the x86-64 ELF or PE headers to the target and requires the VST3 binary in `Contents/x86_64-linux` or `Contents/x86_64-win` respectively.
 
-Linux packaging requires GNU `readelf` from `binutils`. CMake omits build-time library search paths from the Linux VST3 and CLAP modules. Packaging rejects either module if it contains an ELF `RPATH` or `RUNPATH` entry. The verifier checks the highest GLIBC symbol version required by each shipped module and rejects builds requiring newer than glibc 2.38. Build on a compatible distribution or sysroot if the check fails.
+CI and CD build Linux binaries on Ubuntu 24.04. Before changing the runner, check both plug-ins against the glibc 2.38 baseline. Linux packaging requires GNU `readelf` from `binutils`. CMake omits build-time library search paths from the Linux VST3 and CLAP modules. Packaging rejects either module if it contains an ELF `RPATH` or `RUNPATH` entry. The verifier checks the highest GLIBC symbol version required by each shipped module and rejects builds requiring newer than glibc 2.38. Build on a compatible distribution or sysroot if the check fails.
 
 [TextEntry.cmake](../SoftLotus/TextEntry.cmake) keeps editor text and its undo history in Unicode code points and binds clipboard commands to the current input field. [PresetParser.cmake](../SoftLotus/PresetParser.cmake) checks incomplete end tags and numeric character references in a build-tree copy of WDL's XML reader.
 
