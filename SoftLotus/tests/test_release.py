@@ -94,13 +94,13 @@ class ReleaseTests(unittest.TestCase):
         path.write_bytes(data)
         self.files[name] = path.read_bytes()
 
-    def verify(self, platform):
+    def verify(self, platform, signed_payload=None):
         with tarfile.open(self.archive, "w:gz") as tar:
             for name, data in self.files.items():
                 entry = tarfile.TarInfo(name)
                 entry.size = len(data)
                 tar.addfile(entry, io.BytesIO(data))
-        verify_archive(self.archive, platform, self.presets, "1.2.3", self.output)
+        verify_archive(self.archive, platform, self.presets, "1.2.3", self.output, signed_payload)
 
     @unittest.skipUnless(os.name == "posix", "Requires Bash")
     def test_non_release_single_config(self):
@@ -377,6 +377,29 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
             self.verify("macOS")
         self.files["licenses/MetalNanoVG.txt"] = original.read_bytes()
         self.verify("macOS")
+        signed_payload = self.root / "signed"
+        for ext in FORMATS:
+            contents = f"SoftLotus.{ext}/Contents"
+            for relative in ("MacOS/SoftLotus", "_CodeSignature/CodeResources"):
+                name = f"{contents}/{relative}"
+                path = signed_payload / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"developer-id-" + self.files[name])
+        with self.assertRaisesRegex(ValueError, "Binary differs"):
+            self.verify("macOS", signed_payload)
+        unsigned = {}
+        for file in signed_payload.rglob("*"):
+            if file.is_file():
+                name = file.relative_to(signed_payload).as_posix()
+                unsigned[name], self.files[name] = self.files[name], file.read_bytes()
+        self.verify("macOS", signed_payload)
+        signature = "SoftLotus.component/Contents/_CodeSignature/CodeResources"
+        self.files[signature] = b"incorrect signature"
+        self.checksum.unlink()
+        with self.assertRaisesRegex(ValueError, "CodeResources"):
+            self.verify("macOS", signed_payload)
+        self.assertFalse(self.checksum.exists())
+        self.files.update(unsigned)
         font = "SoftLotus.component/Contents/Resources/Roboto-Regular.ttf"
         del self.files[font]
         with self.assertRaisesRegex(ValueError, "Roboto-Regular"):

@@ -2,6 +2,16 @@
 set -euo pipefail
 
 platform=${1:?Specify Linux, macOS or Windows}
+signing=()
+verify_options=()
+case $# in
+  1) ;;
+  4)
+    [[ "$platform" == macOS && -n "$2" && -n "$3" && -n "$4" ]] || exit 2
+    signing=(--keychain "$2" --application-identity "$3" --installer-identity "$4")
+    ;;
+  *) echo "Usage: $0 PLATFORM [KEYCHAIN APPLICATION_IDENTITY INSTALLER_IDENTITY]" >&2; exit 2 ;;
+esac
 out=build/native/out
 bundles=(SoftLotus.vst3 SoftLotus.clap Factory)
 targets=(softlotus-clap-tests)
@@ -64,7 +74,12 @@ if [[ "$platform" != Windows ]]; then
       chmod 0755 "$bundle/Contents/MacOS/SoftLotus"
       archs=$(lipo -archs "$bundle/Contents/MacOS/SoftLotus")
       [[ "$archs" == arm64 ]] || { echo "Expected arm64 for $ext, got $archs" >&2; exit 1; }
-      codesign --verify --strict "$bundle"
+      if [[ ${#signing[@]} != 0 ]]; then
+        codesign --force --timestamp --options runtime --keychain "$2" --sign "$3" "$bundle"
+        chmod 0644 "$bundle/Contents/_CodeSignature/CodeResources"
+        verify_options=(--signed-payload "$payload")
+      fi
+      codesign --verify --deep --strict "$bundle"
     done
   else
     chmod 0755 "$payload/SoftLotus.clap" "$payload"/SoftLotus.vst3/Contents/*-linux/SoftLotus.so
@@ -73,14 +88,14 @@ fi
 COPYFILE_DISABLE=1 tar -C "$payload" -czf "$stage/$archive" "${bundles[@]}" licenses INSTALL.md
 python_bin=python3
 if [[ "$platform" == Windows ]] || ! command -v python3 >/dev/null; then python_bin=python; fi
-"$python_bin" SoftLotus/scripts/verify_release.py "$platform" "$stage/$archive"
+"$python_bin" SoftLotus/scripts/verify_release.py "$platform" "$stage/$archive" ${verify_options[@]+"${verify_options[@]}"}
 assets=("$archive")
 case "$platform" in
   macOS) assets+=(soft-lotus-reverb-macOS.dmg) ;;
   Windows) assets+=(soft-lotus-reverb-Windows.zip) ;;
 esac
 if [[ "$platform" != Linux ]]; then
-  "$python_bin" SoftLotus/scripts/make_installer.py "$platform" "$stage"
+  "$python_bin" SoftLotus/scripts/make_installer.py "$platform" "$stage" ${signing[@]+"${signing[@]}"}
 fi
 for asset in "${assets[@]}"; do
   mv "$stage/$asset" "$stage/$asset.sha256" dist/

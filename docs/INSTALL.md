@@ -1,6 +1,6 @@
 # Install Soft Lotus Reverb
 
-Close your DAW and [verify the download](#verify-a-download). On macOS and Windows, choose the installer or the manual archive. Linux uses manual installation. Avoid installing duplicate copies of a format in different folders. The installers are unsigned and the macOS package is not notarized. Only run software from a source you trust.
+Close your DAW and [verify the download](#verify-a-download). On macOS and Windows, choose the installer or the manual archive. Linux uses manual installation. Avoid installing duplicate copies of a format in different folders. Only run software from a source you trust. The Windows installer is unsigned.
 
 For manual installation, extract the matching `.tar.gz` and copy each plug-in as a whole, including any folders inside it.
 
@@ -8,7 +8,7 @@ For manual installation, extract the matching `.tar.gz` and copy each plug-in as
 
 Requires an Apple Silicon Mac running macOS 12 or later. Run your DAW in native Apple Silicon mode. Intel Macs and DAWs running under Rosetta are unsupported.
 
-Open `soft-lotus-reverb-macOS.dmg`, run `SoftLotus.pkg` and select the formats you want. The installer requires administrator access and installs for all users under `/Library/Audio/Plug-Ins/` in Components, VST3 and CLAP.
+Open `soft-lotus-reverb-macOS.dmg`, run `SoftLotus.pkg` and select the formats you want. Tagged releases use a Developer ID-signed, Apple-notarized DMG. Prefer the DMG for installation; the manual tarball does not carry the DMG's notarization ticket. Development builds may be ad hoc signed and not notarized. The installer requires administrator access and installs for all users under `/Library/Audio/Plug-Ins/` in Components, VST3 and CLAP.
 
 For a manual installation in Finder, choose **Go > Go to Folder** and paste the destination. Create the last folder if needed. These paths install for your account.
 

@@ -55,7 +55,7 @@ def stage_component(stage, ext):
     return root
 
 
-def macos(stage, version):
+def macos(stage, version, signing=None):
     xml = distribution(version)
     spec = stage / "distribution.xml"
     xml.write(spec, encoding="utf-8", xml_declaration=True)
@@ -76,7 +76,13 @@ def macos(stage, version):
                         "--install-location", f"/Library/Audio/Plug-Ins/{FORMATS[ext]}",
                         stage / ref.text], check=True)
     package = image / "SoftLotus.pkg"
-    subprocess.run(["productbuild", "--distribution", spec, "--package-path", stage, package], check=True)
+    productbuild = ["productbuild", "--distribution", spec, "--package-path", stage]
+    if signing:
+        keychain, application, installer = signing
+        productbuild += ["--sign", installer, "--keychain", keychain, "--timestamp"]
+    subprocess.run([*productbuild, package], check=True)
+    if signing:
+        subprocess.run(["pkgutil", "--check-signature", package], check=True)
     expanded = stage / "expanded"
     subprocess.run(["pkgutil", "--expand-full", package, expanded], check=True)
     for ext in FORMATS:
@@ -92,6 +98,10 @@ def macos(stage, version):
     dmg = stage / "soft-lotus-reverb-macOS.dmg"
     subprocess.run(["hdiutil", "create", "-volname", "Soft Lotus Reverb", "-srcfolder", image,
                     "-format", "UDZO", dmg], check=True)
+    if signing:
+        subprocess.run(["codesign", "--timestamp", "--keychain", keychain, "--sign", application, dmg],
+                       check=True)
+        subprocess.run(["codesign", "--verify", "--strict", dmg], check=True)
     subprocess.run(["hdiutil", "verify", dmg], check=True)
     return dmg
 
@@ -125,6 +135,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=("macOS", "Windows"))
     parser.add_argument("stage", type=Path)
+    parser.add_argument("--keychain", type=Path)
+    parser.add_argument("--application-identity")
+    parser.add_argument("--installer-identity")
     args = parser.parse_args()
-    build = macos if args.platform == "macOS" else windows
-    write_checksum(build(args.stage.resolve(), configured_version()))
+    signing = (args.keychain, args.application_identity, args.installer_identity)
+    if any(signing) and (args.platform != "macOS" or not all(signing)):
+        parser.error("Specify all three signing options together, only for macOS")
+    stage, version = args.stage.resolve(), configured_version()
+    artifact = macos(stage, version, signing if all(signing) else None) if args.platform == "macOS" else windows(stage, version)
+    write_checksum(artifact)

@@ -1,5 +1,9 @@
 name: Build and test Soft Lotus
 description: Run the same Release build, tests and macOS validators for CI and distribution.
+inputs:
+  package:
+    description: Package the unsigned build; the signing job packages it separately.
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -102,5 +106,6 @@ runs:
         }
 
     - name: Check Release configuration, plug-in versions, archive contents and installers
+      if: inputs.package == 'true'
       shell: bash
       run: bash SoftLotus/scripts/package-release.sh "$RUNNER_OS"
