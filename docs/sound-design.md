@@ -1,8 +1,14 @@
 # Soft Lotus sound design notes
 
-The current Reverb uses the Hall tuning from the studies below. It retains the C early reflections, E feedback and G return EQ. References to Vocal and Mild Motion document earlier experiments. The six factory presets use a single reverb algorithm.
+<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
 
-The audition input uses 0:07.85–0:16.75 of the source MP3. The full-chain reference uses 4:05.08–4:35.20. The previous cuts at 0:07.98–0:16.00 and 4:06–4:35 both ended during the decay. Historical measurements below refer to the excerpts used at the time.
+The VST® 3, CLAP and Audio Unit editions share the same signal path. The current Reverb uses the Hall tuning from the studies below. It retains the C early reflections, E feedback and G return EQ. References to Vocal and Mild Motion document earlier experiments. The six factory presets use a single reverb algorithm.
+
+## Historical reference recordings
+
+The comparison video and reference MP3 used in these studies are outside the repository. The [guitar demos](audio/README.md) use different recordings. To try the current presets, [render the included dry arpeggio](development.md#render-audio-examples).
+
+For the historical comparisons, we used 0:07.85-0:16.75 of the source MP3 as the dry input and 4:05.08-4:35.20 as the full-chain reference. Earlier cuts at 0:07.98-0:16.00 and 4:06-4:35 both ended during the decay. Measurements below refer to the excerpts used at the time.
 
 We decoded the MP3 to 24 kHz stereo and looked for edit points where the peak in each channel stayed below −100 dBFS in consecutive 10 ms windows for at least 80 ms. The gaps after the dry clip and around the full-chain reference met this criterion at 0:16.73–0:17.10, 4:04.47–4:05.09 and 4:35.17–4:36.11. The dry excerpt starts early enough to retain the quiet sound before the attack.
 
@@ -98,11 +104,13 @@ DMX balances the direct and delayed sound. RMX balances the direct and reverbera
 
 ## Next listening comparisons
 
-Use the same clean guitar single notes, short muted chords and arpeggios at the same input level. Compare the dry attack and the signal sent to the reverb with compression and EQ on and off. Then hold delay and reverb fixed and compare Symphonic on/off and speed. Match perceived output loudness. Listen just after muting for the 250/380 ms repeats and during the sustained final chord for the 1.6 Hz motion. Paired dry and processed recordings from the hardware would allow measurements of early reflections by channel, decay curves and the modulation period of sustained notes.
+Select **Soft Lotus** and turn off **Sync** in Stereo Delay. Mute the strings and listen for the left echo at 250 ms and the right echo at 380 ms. With Sync on, the echoes follow the host tempo (250 and 375 ms at 120 BPM). Hold the final chord to hear the 1.6 Hz motion.
 
-## Measurements from the video
+Use the same clean guitar notes, short muted chords and arpeggios at the same input level for each take. Compare the dry attack and the signal sent to the reverb with compression and EQ on and off. Then keep delay and reverb fixed while switching Symphonic on and off and varying its speed. Match perceived output loudness. Paired dry and processed recordings from the hardware would allow measurements of early reflections by channel, decay curves and the modulation period of sustained notes.
 
-Times are relative to the beginning of the supplied MP3. Stage labels follow the contributor's breakdown. The video also includes a plug-in recreation, so the observations describe the recorded audio.
+## Measurements from the historical comparison video
+
+Times are relative to the beginning of the external MP3. Stage labels follow the contributor's breakdown. The video also includes a plug-in recreation, so the observations describe the recorded audio.
 
 | Excerpt | Measurement and interpretation |
 |---|---|
@@ -466,3 +474,7 @@ After de-emphasis, take the center of the processed stereo signal through two 30
 These are listening choices. The audition used 260 Hz for the center filters. Raising the cutoff to 300 Hz kept the C#4 and D4 tail balance within 6 dB at 44.1, 48 and 96 kHz. With a stereo guitar take at 48 kHz and 120 BPM, Soft Lotus left-right correlation fell from 0.316 to 0.097. Across the six factory presets, the stereo RMS level changed by less than 0.06 dB and the mono fold-down level fell by 0.18-0.82 dB.
 
 The send and return fade together over 30 ms. The amount follows Reverb Mix and reaches full strength at 40% Symphonic Mix with Reverb Mix at 100%. Parallel routing also scales it by Parallel Mix and by Reverb Share up to 50%. Bypassing either stage invalidates the reflection history once the fade completes.
+
+---
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

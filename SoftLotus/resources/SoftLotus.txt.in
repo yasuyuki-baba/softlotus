@@ -21,3 +21,8 @@ git clone --branch v@SOFTLOTUS_VERSION@ --recurse-submodules https://github.com/
 See docs/development.md for build instructions and CMakeLists.txt for SDK
 revisions. For untagged builds, obtain the exact source from the distributor.
 Third-party components retain their respective licenses.
+
+VST® 3 compatibility
+VST is a registered trademark of Steinberg Media Technologies GmbH.
+The VST Compatible logo belongs to Steinberg Media Technologies GmbH.
+Use of the mark and logo is subject to Steinberg's usage guidelines.

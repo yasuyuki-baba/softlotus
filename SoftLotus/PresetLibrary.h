@@ -18,9 +18,46 @@ inline void write (const fs::path& file, const UserPreset& preset, bool replace)
 
 using FactoryBank = std::array<FactoryPreset, factoryPresets.size()>;
 
+// Files from outside the plug-in can have names that cannot be drawn as UTF-8.
+inline std::string displayFilename (const fs::path& file)
+{
+    try
+    {
+        const auto bytes = file.filename().u8string();
+        std::string text (bytes.begin(), bytes.end());
+        if (validXMLText (text) && text.find_first_of ("\t\r\n") == text.npos) return text;
+    }
+    catch (const std::exception&) {}
+    return "(invalid filename)";
+}
+
+inline std::string issueReason (const std::exception& error)
+{
+    // Native filesystem messages may include unprintable paths or use a local encoding.
+    if (dynamic_cast<const fs::filesystem_error*> (&error) || !validXMLText (error.what()))
+        return "Cannot access the preset file. Check its location and permissions.";
+    return error.what();
+}
+
+// Compare the original factory sources. Ignore only Windows line endings
+// and the build stamp inserted by embed_presets.py, preserving local edits.
+inline std::string factoryRevision (std::string_view source)
+{
+    std::string xml (source);
+    for (size_t pos = 0; (pos = xml.find ("\r\n", pos)) != std::string::npos; ++pos)
+        xml.erase (pos, 1);
+    constexpr std::string_view stamp = " pluginVersion=\"";
+    const auto root = xml.find ("<SoftLotus ");
+    const auto attr = xml.find (stamp, root);
+    if (attr == xml.npos || attr >= xml.find ('>', root)) return xml;
+    const auto end = xml.find_first_not_of ("0123456789.", attr + stamp.size());
+    if (end != xml.npos && xml[end] == '"') xml.erase (attr, end + 1 - attr);
+    return xml;
+}
+
 // Run once during instance construction. The audio thread and program changes only see memory.
 inline FactoryBank loadFactory (const fs::path& root,
-                                std::span<const PreviousFactoryXML> previous = previousFactoryXML)
+                                std::vector<PresetIssue>* issues = nullptr)
 {
     auto bank = factoryPresets;
     if (!root.is_absolute()) return bank;
@@ -34,26 +71,26 @@ inline FactoryBank loadFactory (const fs::path& root,
         try
         {
             const auto file = folder / utf8Path (std::string (preset.name) + ".xml");
-            if (fs::is_symlink (file)) continue;
+            if (fs::is_symlink (file)) throw std::runtime_error ("Symbolic links are not supported.");
             if (!fs::exists (file)) writeFile (file, factoryXML[i], false);
-            auto xml = readXML (file);
+            const auto xml = readXML (file);
             if (xml == factoryXML[i]) continue;
-            // A Windows checkout can ship the same XML with CRLF line endings.
-            for (size_t pos = 0; (pos = xml.find ("\r\n", pos)) != std::string::npos; ++pos)
-                xml.erase (pos, 1);
-            if (std::any_of (previous.begin(), previous.end(), [&] (const auto& old) {
-                    return old.slot == i && old.xml == xml;
-                }))
+            if (factoryRevision (xml) == factoryRevision (factoryXML[i]))
             {
                 writeFile (file, factoryXML[i], true);
                 continue;
             }
             const auto disk = parseXML (xml);
-            if (std::string_view (disk.name.data()) != preset.name) continue;
+            if (std::string_view (disk.name.data()) != preset.name)
+                throw std::runtime_error ("The XML name must match the factory program name.");
             std::copy_n (disk.values.begin(), preset.settings.size(), preset.settings.begin());
             std::copy_n (disk.values.begin() + preset.settings.size(), preset.fx.size(), preset.fx.begin());
         }
-        catch (const std::exception&) {} // Keep this slot's embedded values. Never repair a user's edit in place.
+        catch (const std::exception& e)
+        {
+            if (issues) issues->push_back ({"Factory/" + std::string (preset.name) + ".xml",
+                                           issueReason (e) + "\nUsing the built-in sound."});
+        }
     }
     return bank;
 }
@@ -66,19 +103,29 @@ public:
         if (!root.is_absolute()) throw std::runtime_error ("Preset directory unavailable.");
     }
 
-    std::vector<UserPreset> list() const
+    std::vector<UserPreset> list (std::vector<PresetIssue>* issues = nullptr) const
     {
         std::vector<UserPreset> result;
         if (!fs::exists (root)) return result;
         for (const auto& entry : fs::directory_iterator (root))
         {
-            if (entry.path().extension() != ".xml" || entry.is_symlink()) continue;
+            auto extension = entry.path().extension().native();
+            for (auto& c : extension)
+                if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+            if (extension != fs::path (".xml").native()) continue;
             try
             {
+                if (entry.is_symlink()) throw std::runtime_error ("Symbolic links are not supported.");
                 const auto preset = read (entry.path());
-                if (path (preset) == entry.path()) result.push_back (preset);
+                if (path (preset) != entry.path())
+                    throw std::runtime_error ("The filename must match the XML name. Use " +
+                                              std::string (preset.name.data()) + ".xml");
+                result.push_back (preset);
             }
-            catch (const std::exception&) {} // One broken file must not hide the remaining sounds.
+            catch (const std::exception& e)
+            {
+                if (issues) issues->push_back ({"User/" + displayFilename (entry.path()), issueReason (e)});
+            }
         }
         std::sort (result.begin(), result.end(), [] (const auto& a, const auto& b) {
             // Compare UTF-8 bytes consistently regardless of the platform's char signedness.

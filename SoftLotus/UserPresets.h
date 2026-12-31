@@ -1,12 +1,19 @@
 #pragma once
 
 #include "Parameters.h"
+#include "PresetText.h"
 #include <string>
 #include <stdexcept>
 
 namespace softlotus
 {
 using SoundValues = std::array<double, static_cast<int> (parameterCount) + effects::fxParameterCount>;
+
+// Library diagnostics belong to the editor, never the saved sound.
+struct PresetIssue
+{
+    std::string file, reason;
+};
 
 // A fixed-size reference can travel with a session without consulting the library.
 struct UserPreset
@@ -20,12 +27,13 @@ struct UserPreset
     {
         return !text.empty() && text.size() <= 48 && text.front() != ' ' && text.back() != ' '
             && text.back() != '.' && text.find_first_of ("/\\:*?\"<>|") == text.npos
+            && validXMLText (text)
             && std::none_of (text.begin(), text.end(), [] (unsigned char c) { return c < 32 || c == 127; });
     }
 
     void setName (std::string_view text)
     {
-        if (!validName (text)) throw std::runtime_error ("Use a name of 1-48 bytes without filename symbols or surrounding spaces.");
+        if (!validName (text)) throw std::runtime_error ("Use a UTF-8 name of 1-48 bytes without filename symbols or surrounding spaces.");
         name.fill (0);
         std::copy (text.begin(), text.end(), name.begin());
     }

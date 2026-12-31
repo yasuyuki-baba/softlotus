@@ -13,8 +13,9 @@ from zipfile import ZipFile
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+from make_archive import write_archive
 from make_installer import FORMATS, check_payload_access, distribution, stage_component, windows_zip
-from verify_release import check_linux_binary, check_version, verify_archive
+from verify_release import VST_CREDIT, check_dependency_notices, check_linux_binary, check_version, verify_archive
 
 
 class ReleaseTests(unittest.TestCase):
@@ -68,13 +69,21 @@ class ReleaseTests(unittest.TestCase):
         self.output = self.root / "out"
         self.presets = self.root / "presets"
         self.presets.mkdir()
-        (self.presets / "Test.xml").write_bytes(b"<preset/>")
+        source = (SCRIPTS.parent / "resources/presets/Soft Lotus.xml").read_bytes()
+        preset = source.replace(b'name="Soft Lotus"', b'name="Test"')
+        (self.presets / "Test.xml").write_bytes(preset)
+        stamped = preset.replace(b'version="1"', b'version="1" pluginVersion="1.2.3"')
         self.archive = self.root / "test.tar.gz"
         self.checksum = self.root / "test.tar.gz.sha256"
-        self.font = (SCRIPTS.parent / "resources/fonts/Roboto-Regular.ttf").read_bytes()
-        self.font_license = (SCRIPTS.parent / "resources/fonts/LICENSE-Roboto.txt").read_bytes()
-        self.files = {"Factory/Test.xml": b"<preset/>", "INSTALL.md": (SCRIPTS.parents[1] / "docs/INSTALL.md").read_bytes(),
-                      "licenses/LICENSE-Roboto.txt": self.font_license}
+        self.binaries = set()
+        fonts = SCRIPTS.parent / "resources/fonts"
+        self.fonts = {name: (fonts / name).read_bytes() for name in ("Roboto-Regular.ttf", "MPLUS1p-Regular.ttf")}
+        self.font_licenses = {name: (fonts / name).read_bytes()
+                              for name in ("LICENSE-Roboto.txt", "LICENSE-MPLUS1p.txt")}
+        self.files = {"Factory/Test.xml": stamped,
+                      "INSTALL.md": (SCRIPTS.parents[1] / "docs/INSTALL.md").read_bytes(),
+                      "licenses/vst-compatible.png": (SCRIPTS.parents[1] / "docs/licenses/vst-compatible.png").read_bytes(),
+                      **{f"licenses/{name}": data for name, data in self.font_licenses.items()}}
         generated = self.root / "SoftLotus/generated"
         generated.mkdir(parents=True)
         for name in ("iPlug2", "VST3", "CLAP", "CLAP-helpers"):
@@ -85,22 +94,144 @@ class ReleaseTests(unittest.TestCase):
         dependencies = Path(__file__).resolve().parents[1] / "resources/iPlug2-dependencies.txt"
         self.files["licenses/iPlug2-dependencies.txt"] = dependencies.read_bytes()
         self.files["licenses/GPL-3.0.txt"] = (Path(__file__).resolve().parents[2] / "LICENSE").read_bytes()
-        self.files["licenses/SoftLotus.txt"] = b"GPL-3.0-or-later\ngit clone --branch v1.2.3 --recurse-submodules"
+        template = (SCRIPTS.parent / "resources/SoftLotus.txt.in").read_bytes()
+        self.files["licenses/SoftLotus.txt"] = template.replace(b"@SOFTLOTUS_VERSION@", b"1.2.3")
         (generated / "SoftLotus.txt").write_bytes(self.files["licenses/SoftLotus.txt"])
 
     def binary(self, name, data=b"binary"):
         path = self.output / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
+        self.binaries.add(name)
         self.files[name] = path.read_bytes()
 
-    def verify(self, platform, signed_payload=None):
-        with tarfile.open(self.archive, "w:gz") as tar:
-            for name, data in self.files.items():
+    def verify(self, platform, modes=None, extra=(), *, signed_payload=None):
+        modes = modes or {}
+        with tarfile.open(self.archive, "w:gz", compresslevel=0) as tar:
+            for name, data in [("Factory", None), *self.files.items(), *extra]:
                 entry = tarfile.TarInfo(name)
+                if data is None:
+                    entry.type = tarfile.DIRTYPE
+                    entry.mode = modes.get(name, 0o755)
+                    tar.addfile(entry)
+                    continue
+                entry.mode = modes.get(name, 0o755 if name in self.binaries else 0o644)
                 entry.size = len(data)
                 tar.addfile(entry, io.BytesIO(data))
         verify_archive(self.archive, platform, self.presets, "1.2.3", self.output, signed_payload)
+
+    def assert_rejects_bad_modes(self, platform):
+        # Change only the mode of one entry in an otherwise valid release.
+        cases = [("Factory", 0o700), ("Factory", 0o2755), ("INSTALL.md", 0o600),
+                 ("licenses/vst-compatible.png", 0o755), ("Factory/Test.xml", 0o1644)]
+        for binary in sorted(self.binaries):
+            cases.extend([(binary, 0o644), (binary, 0o4755)])
+        for name, mode in cases:
+            with self.subTest(platform=platform, name=name, mode=oct(mode)):
+                with self.assertRaisesRegex(ValueError, "Unexpected archive permissions"):
+                    self.verify(platform, {name: mode})
+                self.assertFalse(self.checksum.exists())
+
+    def test_factory_version(self):
+        self.files["Factory/Test.xml"] = self.files["Factory/Test.xml"].replace(b"1.2.3", b"0.0.0")
+        with self.assertRaisesRegex(ValueError, "Preset differs"):
+            self.verify("Linux")
+        self.assertFalse(self.checksum.exists())
+
+    def test_dependency_notices(self):
+        data = self.files["licenses/iPlug2-dependencies.txt"]
+        check_dependency_notices(data)
+        lines = data.splitlines()
+        check_dependency_notices(b"\r\n".join(lines))
+        check_dependency_notices(b" ".join(lines))
+        # Drop one line at a time, even when several components share the same terms.
+        for index, line in enumerate(lines):
+            if line.strip():
+                with self.subTest(line=index + 1), self.assertRaises(ValueError):
+                    check_dependency_notices(b"\n".join(lines[:index] + lines[index + 1:]))
+
+    def test_changed_dependency_notice_in_archive_and_source(self):
+        name = "licenses/iPlug2-dependencies.txt"
+        self.files[name] = self.files[name].replace(b"MATERIALS", b"PRODUCTS", 1)  # Khronos disclaimer
+        with self.assertRaisesRegex(ValueError, "differs from source"):
+            self.verify("Linux")
+
+        # A package that faithfully copies an edited source must still fail.
+        resources = self.root / "resources"
+        (resources / "fonts").mkdir(parents=True)
+        for filename, data in {**self.fonts, **self.font_licenses}.items():
+            (resources / "fonts" / filename).write_bytes(data)
+        (resources / "iPlug2-dependencies.txt").write_bytes(self.files[name])
+        with patch("verify_release.RESOURCES", resources), self.assertRaisesRegex(ValueError, "iPlug2-dependencies"):
+            self.verify("Linux")
+        self.assertFalse(self.checksum.exists())
+
+    def test_trademark_notices(self):
+        project = SCRIPTS.parents[1]
+        logo = project / "docs/licenses/vst-compatible.png"
+        self.assertEqual(hashlib.sha256(logo.read_bytes()).hexdigest(),
+                         "5dfcead97f55b4857491efeb23f8a24851c779bfee3b57a70df36d302be7feaa")
+        for doc in (project / "README.md", project / "CONTRIBUTING.md", project / "docs/audio/README.md",
+                    *sorted((project / "docs").glob("*.md"))):
+            with self.subTest(doc=doc):
+                text = doc.read_text(encoding="utf-8")
+                self.assertIn(VST_CREDIT, text)
+                visible = " ".join(line for line in text.splitlines() if not line.startswith("<img "))
+                self.assertTrue(visible.partition("VST")[2].startswith("®"))
+                self.assertIn(f'src="{os.path.relpath(logo, doc.parent).replace(os.sep, "/")}"', text)
+        release = (project / ".github/workflows/cd-release.yml").read_text(encoding="utf-8")
+        self.assertIn(VST_CREDIT, release)
+        self.assertIn("docs/licenses/vst-compatible.png", release)
+        installer = (SCRIPTS.parent / "installer/SoftLotus.iss").read_text(encoding="utf-8-sig")
+        self.assertIn('Description: "VST® 3"', installer)
+
+    def test_archive_owners_and_modes(self):
+        if os.name == "posix":
+            previous = os.umask(0o077)
+            self.addCleanup(os.umask, previous)
+        payload = self.root / "payload"
+        modes = {"bundle": 0o755, "bundle/module": 0o755, "bundle/.resource": 0o644, "INSTALL.md": 0o644}
+        (payload / "bundle").mkdir(parents=True)
+        for name, mode in modes.items():
+            item = payload / name
+            if not item.is_dir():
+                item.write_bytes(b"fixture")
+            item.chmod(mode)
+        write_archive(payload, self.archive)
+        with tarfile.open(self.archive, "r:gz") as archive:
+            self.assertCountEqual(archive.getnames(), modes)
+            for entry in archive:
+                with self.subTest(name=entry.name):
+                    self.assertEqual((entry.uid, entry.gid, entry.uname, entry.gname), (0, 0, "", ""))
+                    if os.name == "posix":
+                        self.assertEqual(entry.mode, modes[entry.name])
+
+    def test_reject_archive_owners(self):
+        for field, value in (("uid", 501), ("gid", 20), ("uname", "builder"), ("gname", "staff")):
+            for kind in (tarfile.REGTYPE, tarfile.DIRTYPE):
+                with self.subTest(field=field, kind=kind):
+                    entry = tarfile.TarInfo("item")
+                    entry.type = kind
+                    entry.size = 1 if entry.isfile() else 0
+                    setattr(entry, field, value)
+                    with tarfile.open(self.archive, "w:gz", compresslevel=0) as archive:
+                        archive.addfile(entry, io.BytesIO(b"x"))
+                    with self.assertRaisesRegex(ValueError, "archive owner"):
+                        verify_archive(self.archive, "Linux", self.presets, "1.2.3", self.output)
+                    self.assertFalse(self.checksum.exists())
+
+    @unittest.skipUnless(os.name == "posix", "Requires symlinks")
+    def test_archive_does_not_follow_links(self):
+        payload = self.root / "payload"
+        payload.mkdir()
+        (payload / "Factory").symlink_to(self.presets)
+        write_archive(payload, self.archive)
+        with tarfile.open(self.archive, "r:gz") as archive:
+            self.assertEqual(archive.getnames(), ["Factory"])
+            self.assertTrue(archive.getmember("Factory").issym())
+        with self.assertRaisesRegex(ValueError, "Invalid or empty file"):
+            verify_archive(self.archive, "Linux", self.presets, "1.2.3", self.output)
+        self.assertFalse(self.checksum.exists())
 
     @unittest.skipUnless(os.name == "posix", "Requires Bash")
     def test_non_release_single_config(self):
@@ -227,6 +358,7 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
         self.assertEqual(xml.find(".//os-version").get("min"), "12.0")
         self.assertEqual({line.get("choice") for line in xml.findall("choices-outline/line")},
                          {"component", "vst3", "clap"})
+        self.assertEqual(xml.find("choice[@id='vst3']").get("title"), "VST® 3")
         packages = {ref.get("id"): ref for ref in xml.findall("pkg-ref")}
         self.assertEqual(len(packages), 3)
         for choice in xml.findall("choice"):
@@ -253,28 +385,45 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
                     check_linux_binary(Path("SoftLotus.so"))
                 self.assertIn("--dynamic", readelf.call_args.args[0])
 
-    @patch("verify_release.check_linux_binary")
-    def test_linux(self, check_binary):
+    def linux_payload(self):
         elf = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00"
         vst = "SoftLotus.vst3/Contents/x86_64-linux/SoftLotus.so"
         self.binary("SoftLotus.clap", elf)
         self.binary(vst, elf)
         for root in ("SoftLotus.clap.resources", "SoftLotus.vst3/Contents/Resources"):
-            self.files[f"{root}/ttf/Roboto-Regular.ttf"] = self.font
-            self.files[f"{root}/txt/LICENSE-Roboto.txt"] = self.font_license
+            self.files.update({f"{root}/ttf/{name}": data for name, data in self.fonts.items()})
+            self.files.update({f"{root}/txt/{name}": data for name, data in self.font_licenses.items()})
+        return elf, vst
+
+    @patch("verify_release.check_linux_binary")
+    def test_reject_extra_directories_and_duplicates(self, _check_binary):
+        self.linux_payload()
+        with self.assertRaisesRegex(ValueError, "Unexpected release directories"):
+            self.verify("Linux", extra=[("SoftLotus.clap.resources/.old-build", None)])
+        self.assertFalse(self.checksum.exists())
+        for name, data in (("Factory", None), ("Factory", b"file"), ("INSTALL.md", None), ("INSTALL.md", b"copy")):
+            with self.subTest(name=name, directory=data is None):
+                with self.assertRaisesRegex(ValueError, "Duplicate archive entry"):
+                    self.verify("Linux", extra=[(name, data)])
+                self.assertFalse(self.checksum.exists())
+
+    @patch("verify_release.check_linux_binary")
+    def test_linux(self, check_binary):
+        elf, vst = self.linux_payload()
         self.verify("Linux")
         self.assertEqual([call.args[0].name for call in check_binary.call_args_list],
                          ["SoftLotus.clap", "SoftLotus.so"])
         digest = hashlib.sha256(self.archive.read_bytes()).hexdigest()
         self.assertEqual(self.checksum.read_bytes(), f"{digest}  test.tar.gz\n".encode())
         self.checksum.unlink()
+        self.assert_rejects_bad_modes("Linux")
         for module in ("SoftLotus.clap", vst):
             for wrong in (elf[:4] + b"\x01" + elf[5:], elf[:18] + b"\xb7\x00"):  # ELF32, AArch64
                 self.binary(module, wrong)
                 with self.assertRaisesRegex(ValueError, "x86-64"):
                     self.verify("Linux")
             self.binary(module, elf)
-        for notice in ("iPlug2", "VST3", "CLAP", "CLAP-helpers", "LICENSE-Roboto"):
+        for notice in ("iPlug2", "VST3", "CLAP", "CLAP-helpers", "LICENSE-Roboto", "LICENSE-MPLUS1p"):
             with self.subTest(notice=notice):
                 name = f"licenses/{notice}.txt"
                 original = self.files[name]
@@ -289,9 +438,12 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
             self.verify("Linux")
         self.assertFalse(self.checksum.exists())
         del self.files[extra]
-        self.files["SoftLotus.clap.resources/ttf/Roboto-Regular.ttf"] = b"x"
-        with self.assertRaisesRegex(ValueError, "Font differs"):
-            self.verify("Linux")
+        for filename, font in self.fonts.items():
+            path = f"SoftLotus.clap.resources/ttf/{filename}"
+            self.files[path] = b"x"
+            with self.assertRaisesRegex(ValueError, "Font differs"):
+                self.verify("Linux")
+            self.files[path] = font
 
     def test_windows_installer_zip(self):
         payload = self.root / "payload"
@@ -306,6 +458,8 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
         setup.write_bytes(b"MZtest")
         with ZipFile(windows_zip(self.root, payload)) as archive:
             self.assertEqual(set(archive.namelist()), {*self.files, setup.name})
+            # No Unix extra fields carrying the build account's UID or GID.
+            self.assertFalse(any(entry.extra for entry in archive.infolist()))
             for name, data in self.files.items():
                 self.assertEqual(archive.read(name), data)
             self.assertEqual(archive.read(setup.name), setup.read_bytes())
@@ -315,12 +469,15 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
         info = bytes.fromhex("bd 04 ef fe 00 00 01 00") + bytes.fromhex("02 00 01 00 00 00 03 00") * 2
         pe = b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0\x64\x86" + bytes(18) + b"\x0b\x02"
         vst = "SoftLotus.vst3/Contents/x86_64-win/SoftLotus.vst3"
-        self.binary("SoftLotus.clap", pe + info + self.font)
-        self.binary(vst, pe + info + self.font)
-        self.files["SoftLotus.clap.resources/LICENSE-Roboto.txt"] = self.font_license
-        font_license = "SoftLotus.vst3/Contents/Resources/LICENSE-Roboto.txt"
-        self.files[font_license] = self.font_license
-        self.verify("Windows")
+        embedded = b"".join(self.fonts.values())
+        self.binary("SoftLotus.clap", pe + info + embedded)
+        self.binary(vst, pe + info + embedded)
+        for root in ("SoftLotus.clap.resources", "SoftLotus.vst3/Contents/Resources"):
+            self.files.update({f"{root}/{name}": data for name, data in self.font_licenses.items()})
+        font_license = "SoftLotus.vst3/Contents/Resources/LICENSE-MPLUS1p.txt"
+        # Windows tar headers can use writable file and directory defaults.
+        self.verify("Windows", {"Factory": 0o777, "SoftLotus.clap": 0o666, "INSTALL.md": 0o666},
+                    extra=[("SoftLotus.vst3/Contents/Resources", None)])
         self.checksum.unlink()
         for name, data in list(self.files.items()):
             with self.subTest(missing=name):
@@ -330,7 +487,7 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
                 self.assertFalse(self.checksum.exists())
                 self.files[name] = data
         for name in ("SoftLotus.clap", "Factory/Test.xml", "licenses/VST3.txt", "licenses/GPL-3.0.txt",
-                     "licenses/SoftLotus.txt", "licenses/iPlug2-dependencies.txt", font_license):
+                     "licenses/SoftLotus.txt", "licenses/iPlug2-dependencies.txt", "licenses/vst-compatible.png", font_license):
             original = self.files[name]
             self.files[name] = b" "
             with self.assertRaises(ValueError):
@@ -338,22 +495,23 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
             self.files[name] = original
         for module in ("SoftLotus.clap", vst):
             for wrong in (b"MZ", pe[:68] + b"\x64\xaa" + pe[70:], pe[:-1] + b"\x01"):  # ARM64, PE32
-                self.binary(module, wrong + info + self.font)
+                self.binary(module, wrong + info + embedded)
                 with self.assertRaisesRegex(ValueError, "x86-64"):
                     self.verify("Windows")
-            self.binary(module, pe + info + self.font)
+            self.binary(module, pe + info + embedded)
         other = vst.replace("x86_64", "arm64")
         self.files[other] = self.files.pop(vst)
         with self.assertRaisesRegex(ValueError, "x86_64-win"):
             self.verify("Windows")
         self.files[vst] = self.files.pop(other)
-        self.binary("SoftLotus.clap", pe + info)
-        with self.assertRaisesRegex(ValueError, "embedded font"):
-            self.verify("Windows")
-        self.binary("SoftLotus.clap", pe + info[:8] + bytes(16) + self.font)
+        for font in self.fonts.values():
+            self.binary("SoftLotus.clap", pe + info + font)
+            with self.assertRaisesRegex(ValueError, "embedded font"):
+                self.verify("Windows")
+        self.binary("SoftLotus.clap", pe + info[:8] + bytes(16) + embedded)
         with self.assertRaisesRegex(ValueError, "Windows file and product version"):
             self.verify("Windows")
-        self.binary("SoftLotus.clap", pe + info + self.font)
+        self.binary("SoftLotus.clap", pe + info + embedded)
         self.files["SoftLotus.vst3/PlugIn.ico"] = b"icon"
         self.files["SoftLotus.vst3/desktop.ini"] = b"metadata"
         self.verify("Windows")
@@ -363,8 +521,8 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
         for ext, target in (("vst3", "VST3"), ("clap", "CLAP"), ("component", "AU")):
             contents = f"SoftLotus.{ext}/Contents"
             self.binary(f"{contents}/MacOS/SoftLotus")
-            self.files[f"{contents}/Resources/Roboto-Regular.ttf"] = self.font
-            self.files[f"{contents}/Resources/LICENSE-Roboto.txt"] = self.font_license
+            for name, data in {**self.fonts, **self.font_licenses}.items():
+                self.files[f"{contents}/Resources/{name}"] = data
             self.files[f"{contents}/PkgInfo"] = b"BNDL????"
             self.files[f"{contents}/_CodeSignature/CodeResources"] = b"signature"
             self.files[f"{contents}/Info.plist"] = (resources / f"SoftLotus-{target}-Info.plist").read_bytes()
@@ -386,25 +544,26 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"developer-id-" + self.files[name])
         with self.assertRaisesRegex(ValueError, "Binary differs"):
-            self.verify("macOS", signed_payload)
+            self.verify("macOS", signed_payload=signed_payload)
         unsigned = {}
         for file in signed_payload.rglob("*"):
             if file.is_file():
                 name = file.relative_to(signed_payload).as_posix()
                 unsigned[name], self.files[name] = self.files[name], file.read_bytes()
-        self.verify("macOS", signed_payload)
+        self.verify("macOS", signed_payload=signed_payload)
         signature = "SoftLotus.component/Contents/_CodeSignature/CodeResources"
         self.files[signature] = b"incorrect signature"
         self.checksum.unlink()
         with self.assertRaisesRegex(ValueError, "CodeResources"):
-            self.verify("macOS", signed_payload)
+            self.verify("macOS", signed_payload=signed_payload)
         self.assertFalse(self.checksum.exists())
         self.files.update(unsigned)
+        self.assert_rejects_bad_modes("macOS")
         font = "SoftLotus.component/Contents/Resources/Roboto-Regular.ttf"
         del self.files[font]
         with self.assertRaisesRegex(ValueError, "Roboto-Regular"):
             self.verify("macOS")
-        self.files[font] = self.font
+        self.files[font] = self.fonts[Path(font).name]
         path = "SoftLotus.component/Contents/Info.plist"
         original = self.files[path]
         for key in ("CFBundleVersion", "LSMinimumSystemVersion", "AudioUnit Version", "AudioComponents"):

@@ -60,10 +60,16 @@ trap 'rm -rf "$stage"' EXIT
 payload="$stage/payload"
 mkdir "$payload"
 for bundle in "${bundles[@]}"; do
-  cp -R "$out/$bundle" "$payload/"
+  cp -RP "$out/$bundle" "$payload/"
 done
-cp docs/INSTALL.md "$payload/"
+cp -RP docs/INSTALL.md "$payload/"
 cmake --install build/native --config Release --component notices --prefix "$payload"
+# Reject links before chmod or platform tools could follow them outside the stage.
+links=$(find "$payload" -type l)
+if [[ -n "$links" ]]; then
+  echo "Unexpected symlink in release payload" >&2
+  exit 1
+fi
 # Copies can retain restrictive modes from the build, even with umask 022.
 if [[ "$platform" != Windows ]]; then
   find "$payload" -type d -exec chmod 0755 {} +
@@ -85,9 +91,9 @@ if [[ "$platform" != Windows ]]; then
     chmod 0755 "$payload/SoftLotus.clap" "$payload"/SoftLotus.vst3/Contents/*-linux/SoftLotus.so
   fi
 fi
-COPYFILE_DISABLE=1 tar -C "$payload" -czf "$stage/$archive" "${bundles[@]}" licenses INSTALL.md
 python_bin=python3
 if [[ "$platform" == Windows ]] || ! command -v python3 >/dev/null; then python_bin=python; fi
+"$python_bin" SoftLotus/scripts/make_archive.py "$payload" "$stage/$archive"
 "$python_bin" SoftLotus/scripts/verify_release.py "$platform" "$stage/$archive" ${verify_options[@]+"${verify_options[@]}"}
 assets=("$archive")
 case "$platform" in

@@ -2,6 +2,7 @@
 #include "SoftLotusVersion.h"
 
 "Roboto-Regular.ttf" TTF "fonts/Roboto-Regular.ttf"
+"MPLUS1p-Regular.ttf" TTF "fonts/MPLUS1p-Regular.ttf"
 
 1 VERSIONINFO
 FILEVERSION SOFTLOTUS_FILE_VERSION

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="378" viewBox="0 0 960 378" role="img" aria-labelledby="title desc">
   <title id="title">Soft Lotus signal flow</title>
-  <desc id="desc">The original input goes directly to Output Mix. The other path runs through Compressor, EQ, Chain PreDelay, the selected routing, and a peak limiter. In Parallel R+D, Reverb Share blends the delay and reverb returns. R+D Mix blends them with the pair input before R+D Level.</desc>
+  <desc id="desc">The original input goes directly to Output Mix. The other path runs through Compressor, EQ, Chain PreDelay, the selected routing, and a peak limiter. In parallel routing, Reverb Share blends the delay and reverb returns. Parallel Mix blends that result with the signal entering the pair. Parallel Level sets the gain of the combined signal.</desc>
   <defs>
     <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
       <path fill="#80dfd0" d="M0 0 7 3.5 0 7Z"/>
@@ -47,7 +47,7 @@
   <text x="793" y="102">Output<tspan x="793" dy="19">Mix</tspan></text>
   <text x="911" y="112">Output</text>
   <path d="M24 160H936" stroke="#42535c"/>
-  <text class="heading" x="24" y="189">INSIDE PARALLEL R+D</text>
+  <text class="heading" x="24" y="189">PARALLEL ROUTING</text>
   <text class="label" x="360" y="204">Direct signal from the pair input</text>
   <path class="bypass" d="M119 253V218H603V259"/>
   <path class="wire" d="M119 288V253H165"/>
@@ -70,7 +70,7 @@
   <text x="238" y="259">Stereo Delay</text>
   <text x="238" y="329">Reverb</text>
   <text x="431" y="284">Reverb<tspan x="431" dy="19">Share</tspan></text>
-  <text x="603" y="294">R+D Mix</text>
-  <text x="767" y="294">R+D Level</text>
+  <text x="603" y="284">Parallel<tspan x="603" dy="19">Mix</tspan></text>
+  <text x="767" y="284">Parallel<tspan x="767" dy="19">Level</tspan></text>
   <text x="900" y="294">Pair output</text>
 </svg>

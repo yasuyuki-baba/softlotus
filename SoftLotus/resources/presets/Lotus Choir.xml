@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<SoftLotus version="3" name="Lotus Choir">
+<SoftLotus version="1" name="Lotus Choir">
   <decay>8.4</decay>
   <predelay>0</predelay>
   <feedback>52</feedback>

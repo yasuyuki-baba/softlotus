@@ -13,6 +13,7 @@
 #include <span>
 #include <string_view>
 #include <utility>
+#include <vector>
 #include "visualization/AudioVisualLevels.h"
 
 class SoftLotus final : public iplug::Plugin
@@ -27,9 +28,12 @@ public:
 #if defined VST3_API
     Steinberg::Vst::ParamValue PLUGIN_API getParamNormalized (Steinberg::Vst::ParamID id) override;
     Steinberg::tresult PLUGIN_API setParamNormalized (Steinberg::Vst::ParamID id, Steinberg::Vst::ParamValue value) override;
+    Steinberg::tresult PLUGIN_API getParamStringByValue (Steinberg::Vst::ParamID id,
+        Steinberg::Vst::ParamValue normalized, Steinberg::Vst::String128 text) override;
     Steinberg::tresult PLUGIN_API getParamValueByString (Steinberg::Vst::ParamID id,
         Steinberg::Vst::TChar* text, Steinberg::Vst::ParamValue& normalized) override;
 #elif defined CLAP_API
+    bool stateLoad (const clap_istream* stream) noexcept override;
     bool paramsTextToValue (clap_id id, const char* text, double* value) noexcept override;
     void BeginInformHostOfParamChange (int id) override;
     void InformHostOfParamChange (int id, double normalized) override;
@@ -60,6 +64,7 @@ public:
     uint32_t tailGet() const noexcept override;
 #elif defined AU_API
     double GetAUTailTime() const override;
+    AUPreset GetAUPreset() const override;
     void OnIdle() override;
     void OnPresetsModified() override;
     OSStatus SetState (CFPropertyListRef state) override;
@@ -71,10 +76,15 @@ public:
 
 private:
     friend class HeaderPresetControl;
+    std::vector<softlotus::PresetIssue> factoryIssues;
     std::array<softlotus::FactoryPreset, softlotus::factoryPresets.size()> factoryBank;
     using Sound = softlotus::state::Sound;
     using Session = softlotus::state::Session;
     using Selection = softlotus::state::Selection;
+    std::pair<Session, Sound> captureComparison (bool* bypass = nullptr) const;
+    enum class Recall { factory, project };
+    void applyState (const softlotus::SoundValues& values, const Session& next, Recall source,
+                     std::optional<bool> bypass = std::nullopt);
     bool restoreSession (std::span<const uint8_t> bytes, std::optional<bool> bypass = std::nullopt);
 
     // Editor and host state callbacks only. Never hold across host calls, file I/O
@@ -147,7 +157,6 @@ private:
     enum class UserEdit { saveAs, save, rename, erase };
     void editUserPreset (const Selection& target, UserEdit action, std::string_view name = {});
     void notifySessionEdit();
-    std::pair<Session, Sound> captureComparison() const;
     void switchComparisonSide (bool nextB);
     void copyComparisonSide();
     Sound referenceSound (const Session& current) const;

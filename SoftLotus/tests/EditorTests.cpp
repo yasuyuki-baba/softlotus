@@ -2,8 +2,10 @@
 #include <fstream>
 #include <cmath>
 #include "CLAPState.h"
+#include "ComparisonState.h"
+#include "EditorTestWindow.h"
+#include "HostEGL.h"
 #include <X11/keysym.h>
-#include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XTest.h>
 #include <algorithm>
@@ -25,30 +27,28 @@ struct WindowContext
     bool dirty = false;
     uint32_t rescan = 0;
     int flushRequests = 0;
+    bool denyResize = false;
+    int resizeRequests = 0;
 
     static WindowContext& from (const clap_host_t* host) { return *static_cast<WindowContext*> (host->host_data); }
 };
 
+#include "TextEntryTests.h"
+
 int main (int argc, char** argv)
 {
-    // Only the launcher provides an isolated X server and disposable preset folder.
-    const char* testDisplay = std::getenv ("SOFTLOTUS_TEST_DISPLAY");
-    const char* home = std::getenv ("XDG_CONFIG_HOME");
-    if (argc != 3 || !testDisplay || !home || std::strcmp (home, argv[2]) != 0) return 1;
     auto require = [] (bool ok, const char* message) {
         if (ok) return;
         std::cerr << message << '\n';
         std::exit (1);
     };
+    EditorTestWindow editor;
+    require (editor.open (argc, argv), "Could not open the isolated editor test window");
     const auto libraryPath = std::filesystem::path (argv[2]) / "Soft Lotus/Presets/User";
-    require (XInitThreads (), "Xlib thread support unavailable");
-    auto* display = XOpenDisplay (testDisplay);
-    require (display != nullptr, "Could not open the test display");
-    const Window window = XCreateSimpleWindow (display, DefaultRootWindow(display), 24, 24, 960, 552, 0, 0, 0);
-    XStoreName (display, window, "Soft Lotus Reverb");
-    XMapWindow (display, window);
-    XSync (display, False);
-    WindowContext context {display, window};
+    auto* display = editor.display;
+    const Window window = editor.window;
+    WindowContext context {display, editor.parentGone ? 0 : window};
+    context.denyResize = editor.mode == "--deny-resize";
 
     void* library = dlopen (argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!library) { std::cerr << dlerror() << '\n'; return 1; }
@@ -61,6 +61,8 @@ int main (int argc, char** argv)
         [] (const clap_host_t*) {},
         [] (const clap_host_t* host, uint32_t width, uint32_t height) {
             auto& state = WindowContext::from (host);
+            ++state.resizeRequests;
+            if (state.denyResize || !state.window) return false;
             XResizeWindow (state.display, state.window, width, height);
             XFlush (state.display);
             return true;
@@ -89,11 +91,96 @@ int main (int argc, char** argv)
     const auto* plugin = factory->create_plugin (factory, &host, descriptor->id);
     require (plugin && plugin->init (plugin), "CLAP initialization failed");
     auto* gui = static_cast<const clap_plugin_gui_t*>(plugin->get_extension (plugin, CLAP_EXT_GUI));
-    require (gui && gui->create (plugin, CLAP_WINDOW_API_X11, false), "CLAP editor creation failed");
+    const bool floating = editor.mode == "--floating";
+    require (gui && gui->create (plugin, CLAP_WINDOW_API_X11, floating), "CLAP editor creation failed");
     clap_window_t parent {};
     parent.api = CLAP_WINDOW_API_X11;
     parent.x11 = window;
+    const auto shutdown = [&] {
+        gui->destroy (plugin);
+        plugin->destroy (plugin);
+        entry->deinit();
+        dlclose (library);
+    };
+    if (floating)
+    {
+        require (gui->show (plugin), "CLAP floating editor did not open");
+        plugin->on_main_thread (plugin);
+        require (editor.hasChildren (1), "Expected one floating CLAP editor");
+        shutdown();
+        require (editor.empty(), "CLAP left a floating editor");
+        return 0;
+    }
+    if (editor.reject)
+    {
+        require (!gui->set_parent (plugin, &parent), "CLAP accepted an unsupported editor attachment");
+        require (editor.empty(), "Failed CLAP attachment left a child window");
+        shutdown();
+        return 0;
+    }
+    if (editor.mode == "--restore-size")
+    {
+        // CLAP permits restoring a saved size before set_parent, without adjust_size.
+        require (gui->set_scale (plugin, 1.25) && gui->can_resize (plugin) && gui->set_size (plugin, 1300, 825),
+                 "CLAP rejected the saved size before attachment");
+        XResizeWindow (display, window, 1300, 825);
+        XSync (display, False);
+    }
+    HostEGL egl;
+    require (egl.start (display, editor.mode), "Cannot create the CLAP host EGL context");
     require (gui->set_parent (plugin, &parent) && gui->show (plugin), "CLAP editor attach failed");
+    if (editor.mode == "--text-entry")
+    {
+        checkTextEntry (argc, argv, editor, libraryPath, factory, host, plugin, require);
+        shutdown();
+        return 0;
+    }
+    if (egl.enabled())
+    {
+        require (egl.preserved(), "CLAP changed host EGL state on attachment");
+        plugin->on_main_thread (plugin);
+        require (egl.preserved(), "CLAP drew into the host EGL context");
+        require (gui->set_scale (plugin, 1.25) && egl.preserved(), "CLAP scaling disturbed host EGL");
+        shutdown();
+        require (egl.preserved() && editor.empty(), "CLAP did not restore the host after closing");
+        return 0;
+    }
+    if (editor.mode == "--reparent")
+    {
+        plugin->on_main_thread (plugin);
+        Window original = 0, current = 0;
+        require (editor.hasChildren (1, &original), "Missing original CLAP editor");
+        require (gui->set_parent (plugin, &parent) && editor.hasChildren (1, &current) && current == original,
+                 "Repeating set_parent replaced or duplicated the editor");
+        EditorTestWindow other;
+        require (other.open (3, argv), "Could not create a second host window");
+        parent.x11 = other.window;
+        require (!gui->set_parent (plugin, &parent), "CLAP accepted a new parent while visible");
+        plugin->on_main_thread (plugin);
+        require (other.empty() && editor.hasChildren (1, &current) && current == original,
+                 "Rejected set_parent lost the original editor or created another one");
+        require (gui->hide (plugin) && editor.empty(), "CLAP did not release the first parent");
+        context.window = other.window;
+        require (gui->set_parent (plugin, &parent) && gui->show (plugin), "CLAP reattachment after hide failed");
+        plugin->on_main_thread (plugin);
+        require (other.hasChildren (1) && editor.empty(), "CLAP did not attach to the second parent");
+        shutdown();
+        require (editor.empty() && other.empty(), "CLAP left a child after reattachment");
+        return 0;
+    }
+    if (editor.destroyBeforeCleanup)
+    {
+        plugin->on_main_thread (plugin);
+        require (editor.hasChildren (1), "Missing embedded CLAP editor");
+        editor.destroyParent();
+        context.window = 0;
+        if (editor.mode == "--destroy-parent-scale")
+            require (!gui->set_scale (plugin, 1.25), "CLAP accepted scaling a destroyed editor");
+        if (editor.mode != "--destroy-parent") plugin->on_main_thread (plugin);
+        shutdown();
+        require (editor.empty(), "CLAP left a window after the host destroyed its parent");
+        return 0;
+    }
     const auto* params = static_cast<const clap_plugin_params_t*> (plugin->get_extension (plugin, CLAP_EXT_PARAMS));
     require (params, "Missing parameter extension");
     auto value = [&] (clap_id id) {
@@ -123,6 +210,40 @@ int main (int argc, char** argv)
         press();
         pump();
     };
+    if (editor.mode == "--preset-names")
+    {
+        // Equal-length names must produce distinct glyphs in the LCD even on
+        // a system with no Japanese fonts. Keep all the sound settings identical.
+        const std::string names[] = { "\xe6\xa1\x9c", "\xe8\x93\xae" }; // U+685C, U+84EE
+        for (const auto& name : names)
+        {
+            std::string xml (softlotus::factoryXML.front());
+            xml.replace (xml.find ("Soft Lotus"), 10, name);
+            std::ofstream (libraryPath / (name + ".xml"), std::ios::binary) << xml;
+        }
+        pump();
+        const auto select = [&] (int row) {
+            click (340, 29);
+            pump (18);
+            move (373, 74); // User
+            pump (12);
+            click (426, 74 + 16 * row);
+            pump (15);
+            move (600, 100);
+            CLAPState state;
+            require (state.save (plugin) && checkedSession (state.bytes).session.user.name.data() == names[row],
+                     "Wrong user preset selected");
+            auto* image = XGetImage (display, window, 222, 12, 260, 34, AllPlanes, ZPixmap);
+            require (image != nullptr, "Cannot read preset name display");
+            std::string pixels (image->data, image->bytes_per_line * image->height);
+            XDestroyImage (image);
+            return pixels;
+        };
+        const auto first = select (0);
+        require (first != select (1), "Japanese preset names render identically");
+        shutdown();
+        return 0;
+    }
     auto key = [&] (KeySym symbol) {
         const auto code = XKeysymToKeycode (display, symbol);
         XTestFakeKeyEvent (display, code, True, 0);
@@ -132,6 +253,54 @@ int main (int argc, char** argv)
         uint32_t w = 0, h = 0;
         require (gui->get_size (plugin, &w, &h) && w == width && h == height, "Unexpected CLAP editor size");
     };
+    if (editor.mode == "--restore-size" || editor.mode == "--hidden-size" || context.denyResize)
+    {
+        pump();
+        if (editor.mode == "--hidden-size")
+        {
+            require (gui->hide (plugin) && editor.empty(), "CLAP could not hide the editor");
+            uint32_t width = 1100, height = 750;
+            require (gui->adjust_size (plugin, &width, &height) && width == 1100 && height == 750,
+                     "Unexpected CLAP size constraint while hidden");
+            XResizeWindow (display, window, width, height);
+            require (gui->set_size (plugin, width, height), "CLAP rejected a resize while hidden");
+            size (width, height);
+            require (editor.empty() && gui->show (plugin), "CLAP could not show the resized editor");
+            pump();
+            size (width, height);
+            require (editor.fitsParent (width, height), "CLAP lost the size set while hidden");
+        }
+        else if (context.denyResize)
+        {
+            require (!gui->set_scale (plugin, 1.25) && context.resizeRequests == 1,
+                     "CLAP accepted a scale denied by the host");
+            click (881, 29); // Advanced normally requests a taller window.
+            size (960, 552);
+            require (context.resizeRequests == 2 && editor.fitsParent (960, 552),
+                     "CLAP did not respect a rejected Advanced resize");
+            constexpr auto mix = fxID (softlotus::effects::outputMix);
+            const auto before = value (mix);
+            move (798, 496); // Output Mix is the last row at minimum height.
+            press (5);
+            pump();
+            require (value (mix) < before, "Advanced bottom row was inaccessible after resize rejection");
+            XResizeWindow (display, window, 1100, 750);
+            require (gui->set_size (plugin, 1100, 750), "CLAP refused a later host-driven resize");
+            pump();
+            size (1100, 750);
+            require (context.resizeRequests == 2 && editor.fitsParent (1100, 750),
+                     "CLAP requested a redundant resize or lost the new host size");
+        }
+        else
+        {
+            size (1300, 825);
+            require (!context.resizeRequests && editor.fitsParent (1300, 825),
+                     "CLAP changed the saved size on first display");
+        }
+        shutdown();
+        require (editor.empty(), "CLAP left a child after resizing");
+        return 0;
+    }
     auto headerPixels = [&] (int x, unsigned width) {
         auto* image = XGetImage (display, window, x, 12, width, 34, AllPlanes, ZPixmap);
         require (image != nullptr, "Cannot read the header");
@@ -293,8 +462,7 @@ int main (int argc, char** argv)
         require (std::abs (value (fxID (outputMix)) - .8) < 1e-6, "Editing Shimmer discarded Mix automation");
         CLAPState saved;
         require (saved.save (plugin), "Cannot save the manual edit");
-        double stored = 0;
-        std::memcpy (&stored, saved.bytes.data() + fxID (shimmer) * sizeof (double), sizeof (double));
+        const double stored = checkedSession (saved.bytes).active[fxID (shimmer)];
         require (std::abs (stored - 1.) < 1e-6, "Saved Shimmer disagrees with the host");
         resetEditor();
     }
@@ -727,7 +895,7 @@ int main (int argc, char** argv)
              "Rename failed");
 
     // GTK runs a modal loop. Answer only the named confirmation on the private display.
-    std::jthread confirm ([testDisplay] (std::stop_token stop) {
+    std::jthread confirm ([testDisplay = editor.name] (std::stop_token stop) {
         auto* d = XOpenDisplay (testDisplay);
         if (!d) return;
         for (int attempt = 0; attempt < 100 && !stop.stop_requested(); ++attempt)
@@ -966,10 +1134,5 @@ int main (int argc, char** argv)
     pump (8);
     require (std::abs (value (fxID (shimmer)) - .01) < 1e-6, "Reopening the editor lost the preset edit");
     gui->hide (plugin);
-    gui->destroy (plugin);
-    plugin->destroy (plugin);
-    entry->deinit();
-    dlclose (library);
-    XDestroyWindow (display, window);
-    XCloseDisplay (display);
+    shutdown();
 }

@@ -1,9 +1,130 @@
 #include "VST3AutomationTests.h"
 #include "VST3Benchmark.h"
+#include <algorithm>
+#include <string>
+#ifdef SOFTLOTUS_TEST_EDITOR
+#include "pluginterfaces/gui/iplugviewcontentscalesupport.h"
+#include "EditorTestWindow.h"
+#include "HostEGL.h"
+#include <X11/extensions/XTest.h>
+#include <chrono>
+#include <filesystem>
+#else
+struct EditorTestWindow;
+#endif
 
 namespace
 {
-void checkPlugin (const Module::PathChar* path)
+void writeSession (MemoryStream& stream, std::vector<unsigned char> bytes, int32 bypass)
+{
+    require (stream.write (bytes.data(), static_cast<int32> (bytes.size()), nullptr) == kResultOk
+             && stream.write (&bypass, sizeof (bypass), nullptr) == kResultOk
+             && stream.seek (0, IBStream::kIBSeekSet, nullptr) == kResultOk, "Cannot prepare VST3 session");
+}
+
+int32 savedBypass (const MemoryStream& stream)
+{
+    int32 bypass;
+    std::memcpy (&bypass, stream.getData() + vstSessionBytes (stream).size(), sizeof (bypass));
+    return bypass;
+}
+
+#ifdef SOFTLOTUS_TEST_EDITOR
+struct EditorFrame final : IPlugFrame
+{
+    explicit EditorFrame (EditorTestWindow& parent) : host (parent) { FUNKNOWN_CTOR }
+    DECLARE_FUNKNOWN_METHODS
+    EditorTestWindow& host;
+    int requests = 0;
+    bool deny = false;
+
+    tresult PLUGIN_API resizeView (IPlugView* view, ViewRect* size) override
+    {
+        ++requests;
+        if (deny) return kResultFalse;
+        XResizeWindow (host.display, host.window, size->getWidth(), size->getHeight());
+        XSync (host.display, False);
+        return view->onSize (size);
+    }
+};
+IMPLEMENT_FUNKNOWN_METHODS (EditorFrame, IPlugFrame, INLINE_UID_OF (IPlugFrame))
+
+// Some hosts save undo state synchronously inside parameter gestures.
+struct SessionHandler final : IComponentHandler
+{
+    explicit SessionHandler (IComponent& plugin) : component (plugin) { FUNKNOWN_CTOR }
+    DECLARE_FUNKNOWN_METHODS
+    using Bytes = std::vector<unsigned char>;
+    IComponent& component;
+    std::vector<Bytes> begins, values, ends;
+
+    Bytes save() const
+    {
+        MemoryStream state;
+        require (component.getState (&state) == kResultOk && state.getSize() > 0, "Cannot save VST3 editor state");
+        const auto* data = reinterpret_cast<const unsigned char*> (state.getData());
+        return { data, data + state.getSize() };
+    }
+    tresult PLUGIN_API beginEdit (ParamID) override { begins.push_back (save()); return kResultOk; }
+    tresult PLUGIN_API performEdit (ParamID, ParamValue) override { values.push_back (save()); return kResultOk; }
+    tresult PLUGIN_API endEdit (ParamID) override { ends.push_back (save()); return kResultOk; }
+    tresult PLUGIN_API restartComponent (int32) override { return kResultOk; }
+};
+IMPLEMENT_FUNKNOWN_METHODS (SessionHandler, IComponentHandler, INLINE_UID_OF (IComponentHandler))
+
+void checkEditorSession (IComponent& component, IEditController& controller, TimerLoop& loop, EditorTestWindow& editor)
+{
+    auto handler = owned (new SessionHandler (component));
+    MemoryStream original, state;
+    require (component.getState (&original) == kResultOk, "Cannot read the VST3 editor sound");
+    writeSession (state, comparisonState (vstSessionBytes (original)), 0);
+    require (component.setState (&state) == kResultOk
+             && controller.setComponentHandler (handler) == kResultOk, "Cannot initialize VST3 editor comparison");
+    const auto library = std::filesystem::path (std::getenv ("XDG_CONFIG_HOME")) / "Soft Lotus" / "Presets";
+    std::filesystem::copy_file (library / "Factory" / "Soft Lotus.xml", library / "User" / "Soft Lotus.xml");
+    auto pump = [&] (int ticks) {
+        XSync (editor.display, False);
+        while (ticks-- > 0)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (18));
+            loop.timer->onTimer();
+        }
+    };
+    auto click = [&] (int x, int y) {
+        XTestFakeMotionEvent (editor.display, -1, 24 + x, 24 + y, 0);
+        pump (2);
+        XTestFakeButtonEvent (editor.display, 1, True, 0);
+        XTestFakeButtonEvent (editor.display, 1, False, 10);
+        pump (18);
+    };
+    auto check = [&] (auto action) {
+        handler->begins.clear();
+        handler->values.clear();
+        handler->ends.clear();
+        const auto before = handler->save();
+        action();
+        const auto after = handler->save();
+        const auto n = handler->begins.size();
+        require (n > 1 && before != after && n == handler->values.size() && n == handler->ends.size(),
+                 "Expected multiple complete VST3 parameter gestures");
+        for (size_t i = 0; i < n; ++i)
+            require (handler->begins[i] == before && handler->values[i] == after && handler->ends[i] == after,
+                     "A VST3 gesture exposed a partial preset or A/B state");
+        return after;
+    };
+    pump (3);
+    const auto onA = check ([&] { click (606, 29); }); // Switch from Bridge on B to edited Verse on A.
+    check ([&] {
+        click (340, 29);
+        XTestFakeMotionEvent (editor.display, -1, 24 + 373, 24 + 74, 0);
+        pump (12);
+        click (426, 74); // User > Soft Lotus
+    });
+    require (check ([&] { click (487, 29); }) == onA, "VST3 Undo lost the edited sound or user reference");
+}
+#endif
+
+void checkPlugin (const Module::PathChar* path, [[maybe_unused]] EditorTestWindow* editor = nullptr)
 {
     Module module (path);
     auto factory = owned (module.symbol<IPluginFactory* (PLUGIN_API *)()> ("GetPluginFactory")());
@@ -34,6 +155,104 @@ void checkPlugin (const Module::PathChar* path)
         require (component->initialize (host) == kResultOk, "VST3 initialization failed");
         return component;
     };
+
+#ifdef SOFTLOTUS_TEST_EDITOR
+    if (editor)
+    {
+        // A missing host run loop would reject attachment before graphics initialization.
+        auto loop = owned (new TimerLoop);
+        auto component = createComponent (loop);
+        auto controller = getInterface<IEditController> (*component, INLINE_UID_OF (IEditController));
+        {
+            auto view = owned (controller->createView (ViewType::kEditor));
+            require (view && view->isPlatformTypeSupported (kPlatformTypeX11EmbedWindowID) == kResultTrue,
+                     "VST3 X11 view unavailable");
+            auto frame = owned (new EditorFrame (*editor));
+            frame->deny = editor->mode == "--deny-resize";
+            const bool restore = editor->mode == "--restore-size";
+            HostEGL egl;
+            require (egl.start (editor->display, editor->mode), "Cannot create the VST3 host EGL context");
+            const bool useFrame = restore || frame->deny || egl.enabled();
+            if (useFrame) require (view->setFrame (frame) == kResultOk, "Cannot set VST3 frame");
+            if (restore)
+            {
+                ViewRect size (0, 0, 1100, 750);
+                XResizeWindow (editor->display, editor->window, size.getWidth(), size.getHeight());
+                XSync (editor->display, False);
+                require (view->checkSizeConstraint (&size) == kResultOk && view->onSize (&size) == kResultOk,
+                         "VST3 rejected the size before attachment");
+            }
+            const auto result = view->attached (reinterpret_cast<void*> (editor->window), kPlatformTypeX11EmbedWindowID);
+            if (editor->reject)
+                require (result == kResultFalse, "VST3 accepted an unsupported editor attachment");
+            else
+            {
+                require (result == kResultOk && loop->timer && editor->hasChildren (1), "VST3 editor attach failed");
+                require (egl.preserved(), "VST3 changed host EGL state on attachment");
+                loop->timer->onTimer();
+                if (editor->mode == "--session") checkEditorSession (*component, *controller, *loop, *editor);
+                if (egl.enabled())
+                {
+                    require (egl.preserved(), "VST3 drew into the host EGL context");
+                    auto scaler = getInterface<IPlugViewContentScaleSupport> (*view, INLINE_UID_OF (IPlugViewContentScaleSupport));
+                    require (scaler->setContentScaleFactor (1.25f) == kResultOk && egl.preserved(),
+                             "VST3 scaling disturbed host EGL");
+                }
+                auto checkSize = [&] (int width, int height) {
+                    ViewRect size;
+                    require (view->getSize (&size) == kResultOk && size.getWidth() == width && size.getHeight() == height
+                             && editor->fitsParent (width, height), "VST3 size disagrees with the host frame");
+                };
+                if (restore)
+                {
+                    checkSize (1100, 750);
+                    require (!frame->requests, "VST3 requested a resize on first display");
+                }
+                if (frame->deny)
+                {
+                    auto scaler = getInterface<IPlugViewContentScaleSupport> (*view, INLINE_UID_OF (IPlugViewContentScaleSupport));
+                    require (scaler->setContentScaleFactor (1.25f) == kResultFalse && frame->requests == 1,
+                             "VST3 accepted scaling denied by the host");
+                    checkSize (960, 552);
+                    XTestFakeMotionEvent (editor->display, -1, 24 + 881, 24 + 29, 0); // Advanced
+                    XTestFakeButtonEvent (editor->display, 1, True, 0);
+                    XTestFakeButtonEvent (editor->display, 1, False, 10);
+                    XSync (editor->display, False);
+                    loop->timer->onTimer();
+                    require (frame->requests == 2, "VST3 Advanced did not request a resize");
+                    checkSize (960, 552);
+                    frame->deny = false;
+                    require (scaler->setContentScaleFactor (1.25f) == kResultOk, "VST3 rejected the scale on retry");
+                    loop->timer->onTimer();
+                    checkSize (1200, 690);
+                }
+                // Exercise hosts that lose their X11 container before removed().
+                if (editor->destroyBeforeCleanup)
+                {
+                    editor->destroyParent();
+                    if (editor->mode == "--destroy-parent-scale")
+                    {
+                        auto scaler = getInterface<IPlugViewContentScaleSupport> (*view, INLINE_UID_OF (IPlugViewContentScaleSupport));
+                        require (scaler->setContentScaleFactor (1.25f) == kResultFalse,
+                                 "VST3 accepted scaling a destroyed editor");
+                    }
+                    if (editor->mode == "--destroy-parent-size")
+                    {
+                        ViewRect size (0, 0, 1032, 729);
+                        view->onSize (&size);
+                    }
+                    if (editor->mode != "--destroy-parent" && loop->timer) loop->timer->onTimer();
+                }
+                require (view->removed() == kResultOk, "VST3 editor removal failed");
+                require (egl.preserved(), "VST3 did not restore the host EGL context after closing");
+                if (useFrame) view->setFrame (nullptr);
+            }
+            require (editor->empty(), "VST3 left a child window");
+        }
+        require (component->terminate() == kResultOk, "VST3 editor host termination failed");
+        return;
+    }
+#endif
 
     if (softlotus::bench::HostBenchmark::enabled())
     {
@@ -97,24 +316,37 @@ void checkPlugin (const Module::PathChar* path)
                          && std::abs (controller->normalizedParamToPlain (softlotus::decay, normalized) - 5.6) < 1e-6,
                      "VST3 truncated fractional Decay");
         }
-        const auto checkLabel = [&] (softlotus::effects::FXParameter param, std::u16string_view label, double plain) {
+        const auto checkText = [&] (softlotus::effects::FXParameter param, std::u16string_view input, double plain) {
             const auto id = static_cast<ParamID> (softlotus::parameterCount) + param;
             String128 text {};
-            std::copy (label.begin(), label.end(), text);
+            std::copy (input.begin(), input.end(), text);
             ParamValue result = .375;
             const auto status = controller->getParamValueByString (id, text, result);
             if (plain < 0)
-                require (status == kResultFalse && result == .375, "VST3 accepted an unknown label");
+                require (status == kResultFalse && result == .375, "VST3 accepted invalid text or changed the destination");
             else
                 require (status == kResultOk && std::abs (controller->normalizedParamToPlain (id, result) - plain) < 1e-6,
-                         "VST3 lost a display label");
+                         "VST3 lost the parameter value while parsing text");
         };
-        checkLabel (softlotus::effects::delaySync, u"ON", 1);
-        checkLabel (softlotus::effects::delaySync, u" Off ", 0);
-        checkLabel (softlotus::effects::delaySync, u"unknown", -1);
-        checkLabel (softlotus::effects::delayRightNote, u"1/8d", 10);
-        checkLabel (softlotus::effects::delayLeftNote, u"1/64", -1);
-        checkLabel (softlotus::effects::delayLeftNote, u"", -1);
+        checkText (softlotus::effects::delaySync, u"ON", 1);
+        checkText (softlotus::effects::delaySync, u" Off ", 0);
+        checkText (softlotus::effects::delaySync, u"unknown", -1);
+        checkText (softlotus::effects::delayRightNote, u"1/8d", 10);
+        checkText (softlotus::effects::delayLeftNote, u"1/64", -1);
+        checkText (softlotus::effects::delayLeftNote, u"", -1);
+        checkText (softlotus::effects::outputMix, u"42,5 %", 42.5);
+        for (auto input : { u"4,2.5", u"4,,2", u"nan", u"42 s", u"", u" ", u"\u0131" })
+            checkText (softlotus::effects::outputMix, input, -1);
+        for (int i = 0; i < softlotus::effects::fxParameterCount; ++i)
+        {
+            if (softlotus::effects::fxSpecs[i].step != .1f) continue;
+            const auto id = static_cast<ParamID> (softlotus::parameterCount) + i;
+            String128 text {};
+            require (controller->getParamStringByValue (id, controller->plainParamToNormalized (id, 3.4), text) == kResultOk
+                         && (std::u16string_view (text) == u"3.4" || std::u16string_view (text) == u"3,4"),
+                     "VST3 did not display a tenths control with one decimal place");
+            checkText (static_cast<softlotus::effects::FXParameter> (i), text, 3.4);
+        }
         constexpr softlotus::Parameters changed { 40.f, 61, 52 };
         for (ParamID index = 0; index < changed.size(); ++index)
             require (controller->setParamNormalized (index, controller->plainParamToNormalized (index, changed[index]))
@@ -180,10 +412,32 @@ void checkPlugin (const Module::PathChar* path)
 
             require (parameter.stepCount == static_cast<int> (softlotus::factoryPresets.size()) - 1,
                      "VST3 factory preset count is incorrect");
+            const auto checkProgramText = [&] (std::u16string input, double expected) {
+                ParamValue result = .375;
+                const auto status = controller->getParamValueByString (parameter.id, input.data(), result);
+                if (expected < 0.)
+                    require (status == kResultFalse && result == .375, "Invalid VST3 program text changed the result");
+                else
+                    require (status == kResultOk && std::abs (result - expected) < 1e-12,
+                             "VST3 program text mapped to the wrong normalized value");
+            };
+            checkProgramText (u" velvet haze ", .8);
+            checkProgramText (u"0", 0.);
+            checkProgramText (u"0.8000", .8);
+            checkProgramText (u"0,8", .8);
+            checkProgramText (u" 0,425 ", .425);
+            checkProgramText (u"1", 1.);
+            for (auto input : { u"", u"bad", u"Velvet Haze!", u"0.8garbage", u"0,8.0", u"nan", u"-0.1", u"1.7", u"4" })
+                checkProgramText (input, -1.);
             for (size_t slot = 0; slot < softlotus::factoryPresets.size(); ++slot)
             {
                 const auto& patch = softlotus::factoryPresets[slot];
                 const auto normalized = static_cast<double> (slot) / parameter.stepCount;
+                String128 text {};
+                require (controller->getParamStringByValue (parameter.id, normalized, text) == kResultOk
+                             && std::ranges::equal (std::u16string_view (text), std::string_view (patch.name)),
+                         "VST3 program field did not display the factory preset name");
+                checkProgramText (text, normalized);
                 require (controller->setParamNormalized (parameter.id, normalized) == kResultOk,
                          "VST3 factory preset selection failed");
                 require (handler->refreshes == static_cast<int> (slot + 1) && !handler->edited,
@@ -206,86 +460,91 @@ void checkPlugin (const Module::PathChar* path)
                      && restoredController->getParamNormalized (parameter.id) == 1.
                      && std::abs (restoredController->getParamNormalized (mixID) - .37) < .001,
                      "Restoring the last program lost its slot or overwrote edits");
-            // Insert a saved A side before the VST3 bypass word. B is the edited last preset.
-            MemoryStream comparison;
-            const auto prefix = static_cast<int32> (edited.getSize() - sizeof (int32));
-            std::array<int32, 3> header { 0x53414231, 1, 3 };
-            softlotus::SoundValues alternate {};
-            for (int id = 0; id < 43; ++id) alternate[id] = softlotus::factoryPresets[3].value (id);
-            alternate[mixID] = 54.;
-            int32 bypass = 1;
-            require (comparison.write (edited.getData(), prefix, nullptr) == kResultOk
-                     && comparison.write (header.data(), sizeof (header), nullptr) == kResultOk
-                     && comparison.write (alternate.data(), sizeof (alternate), nullptr) == kResultOk
-                     && comparison.write (&bypass, sizeof (bypass), nullptr) == kResultOk
-                     && comparison.seek (0, IBStream::kIBSeekSet, nullptr) == kResultOk
-                     && restored->setState (&comparison) == kResultOk, "A/B session load failed");
-            MemoryStream saved;
-            require (restored->getState (&saved) == kResultOk && saved.getSize() == comparison.getSize()
-                     && std::equal (comparison.getData() + prefix, comparison.getData() + comparison.getSize(),
-                                    saved.getData() + prefix)
-                     && restoredController->getParamNormalized (parameter.id) == 1.
+            auto sound = checkedSession (vstSessionBytes (edited));
+            // B is the edited last preset. A holds a different edited factory sound.
+            auto& other = sound.session.other;
+            sound.session.playingB = true;
+            other.slot = 3;
+            for (int id = 0; id < static_cast<int> (other.values.size()); ++id)
+                other.values[id] = softlotus::factoryPresets[other.slot].value (id);
+            other.values[mixID] = 54.;
+            MemoryStream comparison, saved;
+            writeSession (comparison, sessionBytes (sound), 1);
+            require (restored->setState (&comparison) == kResultOk && restored->getState (&saved) == kResultOk
+                     && sameState (saved, comparison) && restoredController->getParamNormalized (parameter.id) == 1.
                      && std::abs (restoredController->getParamNormalized (mixID) - .37) < .001,
                      "A/B recall lost the selected sound, alternate settings or bypass flag");
+
             // Both references are embedded in the session, independent of the preset library.
-            softlotus::UserPreset a, b;
-            a.setName ("Verse");
-            b.setName ("Bridge");
-            a.values = b.values = alternate;
-            b.values[mixID] = 65.;
-            std::array<int32, 2> users { 0x53555031, 3 };
-            MemoryStream custom;
-            require (custom.write (edited.getData(), prefix, nullptr) == kResultOk
-                     && custom.write (users.data(), sizeof (users), nullptr) == kResultOk, "User header failed");
-            for (auto* ref : { &b, &a })
-                require (custom.write (ref->name.data(), sizeof (ref->name), nullptr) == kResultOk
-                         && custom.write (ref->values.data(), sizeof (ref->values), nullptr) == kResultOk,
-                         "User reference failed");
-            require (custom.write (comparison.getData() + prefix, comparison.getSize() - prefix, nullptr) == kResultOk
-                     && custom.seek (0, IBStream::kIBSeekSet, nullptr) == kResultOk
-                     && restored->setState (&custom) == kResultOk
+            other.reference.setName ("Verse");
+            sound.session.user.setName ("Bridge & \xe8\x93\xae");
+            other.reference.values = sound.session.user.values = other.values;
+            sound.session.user.values[mixID] = 65.;
+            MemoryStream custom, automated;
+            writeSession (custom, sessionBytes (sound), 1);
+            require (restored->setState (&custom) == kResultOk
                      && restoredController->setParamNormalized (mixID, .23) == kResultOk, "User A/B load failed");
-            MemoryStream automated;
-            require (restored->getState (&automated) == kResultOk && automated.getSize() == custom.getSize()
-                     && std::equal (custom.getData() + prefix, custom.getData() + custom.getSize(),
-                                    automated.getData() + prefix)
+            require (restored->getState (&automated) == kResultOk
                      && automated.seek (0, IBStream::kIBSeekSet, nullptr) == kResultOk
                      && restored->setState (&automated) == kResultOk
                      && std::abs (restoredController->getParamNormalized (mixID) - .23) < .001,
-                     "Host edit lost the user reference, comparison or edited mix");
+                     "Host edit lost the edited mix");
+            const auto updated = checkedSession (vstSessionBytes (automated));
+            require (savedBypass (automated) == 1 && updated.session.selection() == sound.session.selection()
+                     && updated.session.other.slot == other.slot && updated.session.other.values == other.values
+                     && updated.session.other.reference == other.reference,
+                     "Host edit lost the user reference or comparison");
 
             // A damaged active sound must not partially replace a valid session.
             const auto checkInvalid = [&] (MemoryStream& damaged) {
                 MemoryStream after;
                 require (restored->setState (&damaged) != kResultOk, "VST3 accepted an invalid state");
                 require (std::abs (restoredController->getParamNormalized (mixID) - .23) < .001
-                         && restored->getState (&after) == kResultOk && after.getSize() == automated.getSize()
-                         && std::equal (after.getData(), after.getData() + after.getSize(), automated.getData()),
+                         && restored->getState (&after) == kResultOk && sameState (after, automated),
                          "Invalid state partially replaced the session");
             };
-            const auto corrupt = [&] (int offset, auto invalid) {
+            const auto corrupt = [&] (const std::string& key, const char* invalid) {
+                const auto bytes = vstSessionBytes (custom);
+                std::string xml (bytes.begin(), bytes.end());
+                const auto tag = xml.find ("<" + key + ">", xml.find ("<B "));
+                require (tag != xml.npos, "No active VST3 parameter to corrupt");
+                const auto start = tag + key.size() + 2;
+                xml.replace (start, xml.find ('<', start) - start, invalid);
                 MemoryStream damaged;
-                require (damaged.write (custom.getData(), static_cast<int32> (custom.getSize()), nullptr) == kResultOk
-                         && damaged.seek (0, IBStream::kIBSeekSet, nullptr) == kResultOk, "Invalid state setup failed");
-                std::memcpy (damaged.getData() + offset, &invalid, sizeof (invalid));
+                writeSession (damaged, { xml.begin(), xml.end() }, 1);
                 checkInvalid (damaged);
             };
-            corrupt (39 * sizeof (double), std::numeric_limits<double>::quiet_NaN());
-            corrupt (softlotus::decay * sizeof (double), 41.);
-            corrupt (static_cast<int> (custom.getSize() - sizeof (int32)), int32 { 2 });
+            corrupt ("shimmer", "nan");
+            corrupt ("decay", "41");
+            // Neither a complete SLP5 record nor XML cut at that size may replace
+            // the current A/B settings or apply the accompanying bypass word.
+            MemoryStream legacy, invalidBypass, cut;
+            const auto binary = legacySingleSound (sound.active, sound.session.slot);
+            writeSession (legacy, binary, 0);
+            checkInvalid (legacy);
+            writeSession (invalidBypass, sessionBytes (sound), 2);
+            checkInvalid (invalidBypass);
+            auto partial = sessionBytes (sound);
+            partial.resize (binary.size());
+            writeSession (cut, partial, 0);
+            checkInvalid (cut);
             MemoryStream truncated (custom.getData(), custom.getSize() - sizeof (int32));
             checkInvalid (truncated);
+
             require (comparison.seek (0, IBStream::kIBSeekSet, nullptr) == kResultOk
                      && restored->setState (&comparison) == kResultOk, "Comparison reload failed");
             MemoryStream switched;
             require (restoredController->setParamNormalized (parameter.id, .5) == kResultOk
-                     && restored->getState (&switched) == kResultOk && switched.getSize() == saved.getSize()
-                     && std::equal (saved.getData() + prefix, saved.getData() + saved.getSize(),
-                                    switched.getData() + prefix), "Factory recall overwrote the other side");
+                     && restored->getState (&switched) == kResultOk, "Factory recall failed");
+            const auto switchedSession = checkedSession (vstSessionBytes (switched)).session;
+            require (switchedSession.playingB && switchedSession.other.slot == other.slot
+                     && switchedSession.other.values == other.values && !switchedSession.other.reference
+                     && savedBypass (switched) == 1,
+                     "Factory recall overwrote the other side or bypass");
             MemoryStream single;
             require (edited.seek (0, IBStream::kIBSeekSet, nullptr) == kResultOk
                      && restored->setState (&edited) == kResultOk && restored->getState (&single) == kResultOk
-                     && single.getSize() == edited.getSize(), "Single sound retained a stale comparison");
+                     && sameState (single, edited), "Single sound retained a stale comparison");
             require (controller->setParamNormalized (parameter.id, 1.0) == kResultOk,
                      "Failed to select Crystal Rain for tail test");
             selectedPreset = true;
@@ -377,6 +636,15 @@ int main (int argc, char** argv)
 {
     try
     {
+#ifdef SOFTLOTUS_TEST_EDITOR
+        if (argc > 2)
+        {
+            EditorTestWindow editor;
+            require (editor.open (argc, argv), "Could not open the isolated editor test window");
+            checkPlugin (argv[1], &editor);
+            return 0;
+        }
+#endif
         require (argc == 2, "The VST3 module path is required");
         checkPlugin (argv[1]);
         return 0;

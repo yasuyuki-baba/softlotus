@@ -29,5 +29,9 @@ struct Session
     bool playingB = false;
 
     Selection selection() const { return { slot, user, playingB }; }
+    bool samePreset (const Session& otherSession) const
+    {
+        return slot == otherSession.slot && user.name == otherSession.user.name;
+    }
 };
 }
