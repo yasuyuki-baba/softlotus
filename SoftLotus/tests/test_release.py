@@ -19,11 +19,12 @@ from verify_release import VST_CREDIT, check_dependency_notices, check_linux_bin
 
 
 class ReleaseTests(unittest.TestCase):
-    def generate(self, version=None):
+    def generate(self, version=None, *, tag=None):
         script = Path(__file__).resolve().parents[1] / "Version.cmake"
         options = [] if version is None else [f"-DSOFTLOTUS_VERSION={version}"]
+        env = dict(os.environ, GITHUB_REF_TYPE="tag" if tag else "branch", GITHUB_REF_NAME=tag or "main")
         subprocess.run(["cmake", *options, "-P", str(script)], cwd=self.root, check=True,
-                       capture_output=True)
+                       capture_output=True, env=env)
         return self.root / "SoftLotus/generated"
 
     def test_bundle_identity(self):
@@ -94,9 +95,7 @@ class ReleaseTests(unittest.TestCase):
         dependencies = Path(__file__).resolve().parents[1] / "resources/iPlug2-dependencies.txt"
         self.files["licenses/iPlug2-dependencies.txt"] = dependencies.read_bytes()
         self.files["licenses/GPL-3.0.txt"] = (Path(__file__).resolve().parents[2] / "LICENSE").read_bytes()
-        template = (SCRIPTS.parent / "resources/SoftLotus.txt.in").read_bytes()
-        self.files["licenses/SoftLotus.txt"] = template.replace(b"@SOFTLOTUS_VERSION@", b"1.2.3")
-        (generated / "SoftLotus.txt").write_bytes(self.files["licenses/SoftLotus.txt"])
+        self.files["licenses/SoftLotus.txt"] = (self.generate("1.2.3") / "SoftLotus.txt").read_bytes()
 
     def binary(self, name, data=b"binary"):
         path = self.output / name
@@ -105,7 +104,7 @@ class ReleaseTests(unittest.TestCase):
         self.binaries.add(name)
         self.files[name] = path.read_bytes()
 
-    def verify(self, platform, modes=None, extra=(), *, signed_payload=None):
+    def verify(self, platform, modes=None, extra=(), *, signed_payload=None, tagged=False):
         modes = modes or {}
         with tarfile.open(self.archive, "w:gz", compresslevel=0) as tar:
             for name, data in [("Factory", None), *self.files.items(), *extra]:
@@ -118,7 +117,23 @@ class ReleaseTests(unittest.TestCase):
                 entry.mode = modes.get(name, 0o755 if name in self.binaries else 0o644)
                 entry.size = len(data)
                 tar.addfile(entry, io.BytesIO(data))
-        verify_archive(self.archive, platform, self.presets, "1.2.3", self.output, signed_payload)
+        verify_archive(self.archive, platform, self.presets, "1.2.3", self.output, signed_payload, tagged=tagged)
+
+    @patch("verify_release.check_linux_binary")
+    def test_source_instructions(self, _check_binary):
+        self.linux_payload()
+        name = "licenses/SoftLotus.txt"
+        for version in (None, "1.2.3"):
+            notice = (self.generate(version) / "SoftLotus.txt").read_bytes()
+            self.assertIn(b"ask the distributor for the exact source", notice)
+            self.assertNotIn(b"git clone", notice)
+        with self.assertRaisesRegex(ValueError, "matching release tag"):
+            self.verify("Linux", tagged=True)
+        self.files[name] = (self.generate("1.2.3", tag="v1.2.3") / "SoftLotus.txt").read_bytes()
+        self.assertIn(b"git clone --branch v1.2.3 --recurse-submodules", self.files[name])
+        with self.assertRaisesRegex(ValueError, "untagged build"):
+            self.verify("Linux")
+        self.verify("Linux", tagged=True)
 
     def assert_rejects_bad_modes(self, platform):
         # Change only the mode of one entry in an otherwise valid release.

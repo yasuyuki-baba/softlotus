@@ -108,7 +108,6 @@ inline constexpr unsigned char logoSVG[] = R"svg(@logo_svg@)svg";
     configure_file("${source}" "${SOFTLOTUS_GENERATED}/${name}.txt" COPYONLY)
     install(FILES "${source}" DESTINATION licenses RENAME "${name}.txt" COMPONENT notices)
   endfunction()
-  configure_file(resources/SoftLotus.txt.in "${SOFTLOTUS_GENERATED}/SoftLotus.txt" @ONLY)
   install(FILES "${SOFTLOTUS_GENERATED}/SoftLotus.txt" DESTINATION licenses COMPONENT notices)
   install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME GPL-3.0.txt COMPONENT notices)
   if(APPLE)

@@ -128,11 +128,13 @@ Stage switches usually fade over 30 ms. If you turn Reverb back on after a full 
 
 Switching Delay fully off clears its history. Stereo Delay time and Chain PreDelay changes crossfade between fixed read positions to keep the echoes in tune.
 
-The original input splits off before high-frequency emphasis. The processed signal gets a complementary treble cut before peak limiting. These filters slightly color the sound even with all five stages off. For the original input, set Mix to 0% or bypass the plug-in in your host. **Output Mix** (Basic **Mix**) blends it with the processed signal after the peak limiter. At 100%, you hear the full chain, including any direct sound retained by individual stages.
+The dry signal splits off before the treble boost. A complementary treble cut follows the selected routing. These two filters slightly color the processed sound even with all five stages off. Stereo reflections add width when Reverb and Symphonic work together. A peak limiter then acts on the processed signal.
 
-![Signal path from input through Compressor, EQ, Chain PreDelay, selected routing and peak limiter to Output Mix, with a detail of the parallel delay and reverb branches](signal-flow.svg)
+**Output Mix** (Basic **Mix**) blends the dry signal with the processed signal. Set Mix to 0% or bypass the plug-in in your host to hear the original input. At 100%, you hear the full chain, including any direct sound retained by individual stages.
 
-Turning Reverb off fades the stage out over 30 ms and clears its tail. When you switch it back on, notes played while it was off stay out of the reverb. To let the tail ring out, leave Reverb on and mute the strings.
+![The dry path meets the processed signal at Output Mix after de-emphasis, stereo reflections and peak limiting. The lower diagram shows the parallel delay and reverb branches.](signal-flow.svg)
+
+Turning Reverb off fades the stage out over 30 ms and clears its tail. While fully bypassed, Reverb stores no incoming audio. If Delay comes first, as in **Endless Bloom**, echoes still in the delay line can reach Reverb after you switch it back on. To let the original tail ring out, leave Reverb on and mute the strings.
 
 ### Delay, reverb and modulation order
 

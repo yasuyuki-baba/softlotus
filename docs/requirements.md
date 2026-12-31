@@ -32,7 +32,7 @@ Share A/B comparison across Basic and Advanced. On first use, B starts with the 
 
 When a host saves during a preset recall, A/B switch or Undo, return one complete sound and its matching references. Report a user sound to AU hosts by name with preset number -1 while preserving the internal factory slot.
 
-Save the selected factory slot after the parameter payload and restore it without reapplying factory values. Keep stage switches available while dimming and disabling bypassed controls. Chain PreDelay applies to the whole processed path.
+Store the zero-based factory slot in the `slot` attribute of each initialized side (`A` or `B`) in the session XML. Restore the side’s `Current` values without reapplying the factory settings. Keep stage switches available while dimming and disabling bypassed controls. Chain PreDelay applies to the whole processed path.
 
 Basic has one row of six knobs. Each shares one host parameter with Advanced. Symphonic controls its mix, Echo controls delay mix, Decay controls reverb decay (DAW ID 0, 0.3-40 seconds), Tone controls High Decay (1-10), Shimmer blends the octave return and Mix controls Output Mix. Double-clicking resets that parameter to its default. Disable Tone, Shimmer and Decay together when Reverb is off.
 
@@ -122,7 +122,7 @@ For intentional compatibility changes, state the policy (breaking or compatible)
 
 Verify stable real-time playback at 48 and 96 kHz. Keep CPU use practical under normal conditions and address noise, clipping and denormals.
 
-Fade the reverb stage out over 30 ms on bypass. Fade it back in over 30 ms, except when restarting a fully bypassed serial reverb at 100% Reverb Mix. In that case allow 180 ms plus Reverb PreDelay for the return to build. Once fully off, pass the input through in serial routing and return silence from the parallel reverb branch. Discard the previous reverb history and ignore sounds played while fully bypassed. With reverb enabled, preserve delayed reflections and the natural tail during silence. Keep modulation phase and parameter smoothing current while idle. After an impulse, the reverb must decay in silence even when Decay and High Decay change simultaneously.
+Fade the reverb stage out over 30 ms on bypass. Fade it back in over 30 ms, except when restarting a fully bypassed serial reverb at 100% Reverb Mix. In that case allow 180 ms plus Reverb PreDelay for the return to build. Once fully off, pass the input through in serial routing and return silence from the parallel reverb branch. Clear the reverb history and discard input that reaches the reverb while it is fully bypassed. Keep upstream delay buffers running so later echoes can enter the reverb after it resumes. With reverb enabled, preserve delayed reflections and the natural tail during silence. Keep modulation phase and parameter smoothing current while idle. After an impulse, the reverb must decay in silence even when Decay and High Decay change simultaneously.
 
 ## 13. CI and delivery
 
@@ -138,7 +138,7 @@ Use GitHub Actions to automate at least the following:
 
 Run CI on pushes to `main`, pull requests targeting any branch, and manual requests. Each CI run has one Release build per OS, using Ninja on Linux, Xcode on macOS, and Visual Studio 2022 on Windows. The Linux job also checks that the required documents exist. Require passing checks before merging.
 
-CI and release jobs share the same CMake presets and Release tests. Test the command-line audio renderer on all three platforms. Validate the macOS VST3 and AU with pluginval and the AU with auval before packaging. Include the installation guide, factory XML files and the iPlug2, VST3 SDK, CLAP SDK, CLAP helpers, Roboto and M PLUS 1p notices in each archive. Include the GPLv3 text, the GPL-3.0-or-later grant and the source checkout instructions for the release tag. Include the full MetalNanoVG MIT license on macOS. Verify the x86-64 architecture of both Linux and Windows modules and their VST3 bundle paths. Check both Linux plug-ins against the glibc 2.38 baseline before generating checksums.
+CI and release jobs share the same CMake presets and Release tests. Test the command-line audio renderer on all three platforms. Validate the macOS VST3 and AU with pluginval and the AU with auval before packaging. Include the installation guide, factory XML files and the iPlug2, VST3 SDK, CLAP SDK, CLAP helpers, Roboto and M PLUS 1p notices in each archive. Include the GPLv3 text and the GPL-3.0-or-later grant. For tagged releases, include the command to check out the matching tag and submodule. For untagged builds, direct recipients to the distributor for the exact source. Include the full MetalNanoVG MIT license on macOS. Verify the x86-64 architecture of both Linux and Windows modules and their VST3 bundle paths. Check both Linux plug-ins against the glibc 2.38 baseline before generating checksums.
 
 Provide a selectable package in a macOS disk image and an x64 setup executable in a Windows ZIP. Linux ships only the manual tarball. Keep manual tarballs on every platform. Set the UID and GID of each tar entry to 0 and omit user and group names. Verify mode `0755` for directories and plug-in executables and `0644` for other files in Linux and macOS tarballs. Include the VST Compatible logo beside the notices so the installation guide works offline. Installers leave the per-user preset library to the plug-in.
 
@@ -160,9 +160,9 @@ Beta preview requires the minimum CI matrix, including audio generation. Formal 
 
 ## 15. Signal flow
 
-`Input -> Pre-emphasis -> Compressor -> EQ -> Chain PreDelay -> Reverb -> Stereo Delay -> Symphonic -> De-emphasis -> Peak Limiter -> Output Mix`
+`Input -> Pre-emphasis -> Compressor -> EQ -> Chain PreDelay -> Reverb -> Stereo Delay -> Symphonic -> De-emphasis -> Stereo Reflections -> Peak Limiter -> Output Mix`
 
-This is the Soft Lotus preset path. Output Mix blends the limited signal with the original input. In Delay to Reverb mode, Pre Reverb inserts modulation between the two stages. In reverse and parallel modes, modulation precedes or follows the whole pair. See the [routing table](user-guide.md#delay-reverb-and-modulation-order) for all six combinations.
+This is the Soft Lotus preset path. Stereo reflections add width when both Reverb and Symphonic contribute to the processed signal. Output Mix blends the limited signal with the original input. In Delay to Reverb mode, Pre Reverb inserts modulation between the two stages. In reverse and parallel modes, modulation precedes or follows the whole pair. See the [routing table](user-guide.md#delay-reverb-and-modulation-order) for all six combinations.
 
 ## 16. Beta acceptance criteria
 

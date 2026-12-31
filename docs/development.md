@@ -142,13 +142,21 @@ Packaging compares the archived notices with the originals byte for byte. It als
 
 The [VST Compatible logo](licenses/vst-compatible.png) is the unmodified [official artwork](https://github.com/steinbergmedia/vst3_doc/blob/6d4737c9e70750056e731d88d49aa06eefc8a1a4/artwork/VST_Compatible_Logo_Steinberg_negative.png) from the pinned SDK documentation. Follow the [trademark guidelines](https://github.com/steinbergmedia/vst3sdk/blob/9fad9770f2ae8542ab1a548a68c1ad1ac690abe0/VST3_Usage_Guidelines.pdf) when publishing documentation, release notes or videos. When updating the [demo video](video/soft-lotus.mp4?raw=true), check the closing card for the logo, the ® symbol and the attribution in the video itself. The SDK's MIT license covers its code. Steinberg retains the rights to the mark and logo.
 
-Soft Lotus uses GPL-3.0-or-later. All distributions include the GPL text and a project notice with the matching source tag. Make the corresponding source, dependency revisions and build scripts available to every binary recipient. For a private repository, supply source access or distribute the matching source alongside the binaries. For an untagged build, retain the exact checkout and any local changes. GitHub source ZIPs omit submodule contents.
+Soft Lotus uses GPL-3.0-or-later. Every archive includes the GPL text and `licenses/SoftLotus.txt`. On a GitHub tag build, the notice gives the clone command for the matching release tag and pinned iPlug2 submodule. Branch builds and local builds direct recipients to the distributor for the exact source, even if you set `SOFTLOTUS_VERSION` manually. Make the corresponding source, dependency revisions and build scripts available to every binary recipient. For a private repository, supply source access or distribute the matching source alongside the binaries. For an untagged build, retain the exact checkout and any local changes. GitHub source ZIPs omit submodule contents.
 
 The verifier checks both modules in the Linux and Windows archives. It matches the x86-64 ELF or PE headers to the target and requires the VST3 binary in `Contents/x86_64-linux` or `Contents/x86_64-win` respectively.
 
 Linux packaging requires GNU `readelf` from `binutils`. CMake omits build-time library search paths from the Linux VST3 and CLAP modules. Packaging rejects either module if it contains an ELF `RPATH` or `RUNPATH` entry. The verifier checks the highest GLIBC symbol version required by each shipped module and rejects builds requiring newer than glibc 2.38. Build on a compatible distribution or sysroot if the check fails.
 
-[TextEntry.cmake](../SoftLotus/TextEntry.cmake) keeps editor text and its undo history in Unicode code points and binds clipboard commands to the current input field. [PresetParser.cmake](../SoftLotus/PresetParser.cmake) checks incomplete end tags and numeric character references in a build-tree copy of WDL's XML reader. Run the Linux tests with `ctest --test-dir build/native -R 'presets|preset-names|text-entry|vst3-session' --output-on-failure` to exercise the preset library, the displayed names, two editors and synchronous VST3 saves during A/B changes.
+[TextEntry.cmake](../SoftLotus/TextEntry.cmake) keeps editor text and its undo history in Unicode code points and binds clipboard commands to the current input field. [PresetParser.cmake](../SoftLotus/PresetParser.cmake) checks incomplete end tags and numeric character references in a build-tree copy of WDL's XML reader.
+
+For a focused Linux check, follow the [native editor setup](#test-the-native-editor-on-linux) with `SOFTLOTUS_TEST_EDITOR=ON` and the default NanoVG/GL3 renderer. Run the preset and editor tests separately so CTest reports an error if the editor tests are missing. The three editor tests check displayed preset names, text entry in two editors and synchronous VST3 saves during A/B changes.
+
+```sh
+cmake --build build/native --target softlotus-preset-tests softlotus-editor-tests softlotus-vst3-tests --parallel
+ctest --test-dir build/native -R '^softlotus-(embed-)?presets$' --output-on-failure --no-tests=error
+ctest --test-dir build/native -R '^softlotus-editor-(clap-(preset-names|text-entry)|vst3-session)$' --output-on-failure --no-tests=error
+```
 
 Edit [the factory XML files](../SoftLotus/resources/presets) to change the shipped sounds. CMake runs `SoftLotus/scripts/embed_presets.py` to add `pluginVersion` to the copies in `out/Factory`, embed those bytes and compile the settings for fallback and offline rendering. Leave this attribute out of the source files. The User preset writer also records the current build. A missing or different build number has no effect on decoding. The list in `SoftLotus/CMakeLists.txt` fixes the program order. Each version 1 XML file uses a `SoftLotus` root with a name matching the filename stem and one element per parameter ID in plain units.
 
@@ -207,7 +215,15 @@ Build and run `softlotus-stability` for an offline stress test. It interleaves t
 
 The Shimmer path interpolates four octave voices together using SSE2 or NEON. Reverb uses the same branchless interpolation for fractional reflection and modulation taps. Other targets use scalar interpolation. Compare renders on the same architecture and compiler, especially during changes to Shimmer and pre-delay.
 
-Run `softlotus-benchmark --buffer-sizes 64,128,256,512 --output metrics.csv` to cover all six factory sounds and four additional cases at both rates. Specify sample rates in Hz, for example `--sample-rates 48000,96000`. The benchmark accepts 8000 to 384000 Hz and positive integer buffer sizes that fit at least one measured block. The bypass case disables all five effect stages while audio flows through the processor. The silence case starts Soft Lotus with silent inputs and measures idle processing.
+The commands below use the executable built by `softlotus-benchmark-run`. For multi-configuration generators, use `build/core/Release/softlotus-benchmark` on macOS or Linux and `build/core/Release/softlotus-benchmark.exe` on Windows. Keep the output paths unchanged.
+
+To cover all six factory sounds and four additional cases at both rates, run the following command. It keeps the CSV, listening samples and reports in a separate `buffers/` directory.
+
+```sh
+build/core/softlotus-benchmark --buffer-sizes 64,128,256,512 --output build/core/benchmarks/buffers/metrics.csv
+```
+
+Specify sample rates in Hz, for example `--sample-rates 48000,96000`. The benchmark accepts 8000 to 384000 Hz and positive integer buffer sizes that fit at least one measured block. The bypass case disables all five effect stages while audio flows through the processor. The silence case starts Soft Lotus with silent inputs and measures idle processing.
 
 The benchmark expresses elapsed processing time as a percentage of each block's audio duration. At 256 samples, the reference case and each factory sound must meet both [CPU limits](requirements.md#8-cpu-budget). The average (`avg_cpu_percent`) and nearest-rank 99th percentile (`wall_p99_percent`) have limits of 5% and 8% at 48 kHz, or 9% and 14% at 96 kHz. Exceeding a limit adds `cpu_avg` or `cpu_p99` to `fail_reason`. Override the P99 limits with `--cpu-p99-48` and `--cpu-p99-96`. The older `--cpu-peak-48` and `--cpu-peak-96` options now set the same P99 limits.
 
@@ -218,7 +234,7 @@ The [CSV comparison tool](../SoftLotus/scripts/compare_benchmarks.py) checks ave
 To investigate intermittent peaks, run the following command on an otherwise idle machine.
 
 ```sh
-build/native/softlotus-benchmark --spike-check --sample-rates 96000 --buffer-sizes 64,256 --output spikes.csv
+build/core/softlotus-benchmark --spike-check --sample-rates 96000 --buffer-sizes 64,256 --output build/core/benchmarks/spikes.csv
 ```
 
 This timing-only mode rotates Velvet Haze, Soft Lotus and a fixed arithmetic loop for ten rounds per configuration. Each case measures eight seconds after warmup. Compare `peak_block` (zero-based after warmup) across rounds with identical settings. Peaks at the same position warrant checking the corresponding DSP state. Misses in the arithmetic control indicate that the environment can also introduce spikes. Its cost depends on the CPU and compiler. Only the two presets use the normal CPU thresholds at 256 frames. Exit code 2 means a threshold failed and the CSV is still available.

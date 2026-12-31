@@ -13,14 +13,10 @@ but WITHOUT ANY WARRANTY, without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details in GPL-3.0.txt.
 
-For the corresponding source of this release, including build scripts,
-check out the matching release tag and its pinned iPlug2 submodule.
-
-git clone --branch v@SOFTLOTUS_VERSION@ --recurse-submodules https://github.com/yasuyuki-baba/softlotus.git
+@SOFTLOTUS_SOURCE_INSTRUCTIONS@
 
 See docs/development.md for build instructions and CMakeLists.txt for SDK
-revisions. For untagged builds, obtain the exact source from the distributor.
-Third-party components retain their respective licenses.
+revisions. Third-party components retain their respective licenses.
 
 VST® 3 compatibility
 VST is a registered trademark of Steinberg Media Technologies GmbH.

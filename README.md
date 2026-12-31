@@ -42,8 +42,8 @@ When a build is available, download the package for your operating system and it
 | System | Installation | Formats |
 |---|---|---|
 | macOS 12 or later (Apple Silicon) | Open the DMG and run `SoftLotus.pkg` | Audio Unit, VST 3, CLAP |
-| Windows x64 | Extract the ZIP and run `SoftLotus-Setup.exe` | VST 3, CLAP |
-| [Linux](docs/INSTALL.md#linux) (x86-64, glibc 2.38+, X11, direct GLX, OpenGL 3.2+, GLSL 1.50+) | Extract the tar.gz and copy the plug-ins to `~/.vst3/` and `~/.clap/` | VST 3, CLAP |
+| [Windows](docs/INSTALL.md#windows) (x64 host, OpenGL with framebuffer support) | Extract the ZIP and run `SoftLotus-Setup.exe` | VST 3, CLAP |
+| [Linux](docs/INSTALL.md#linux) (x86-64, glibc 2.38+, X11, direct GLX, OpenGL 3.2+, GLSL 1.50+) | Extract the tar.gz. Copy the entire `SoftLotus.vst3` folder to `~/.vst3/` and both `SoftLotus.clap` and `SoftLotus.clap.resources` to `~/.clap/` | VST 3, CLAP |
 
 Manual installation is available from the corresponding `.tar.gz` on all three systems.
 
@@ -74,9 +74,9 @@ Turn **Sync** on in Stereo Delay to choose a note length for each side. Turn it 
 
 ### Signal flow
 
-The dry input goes directly to the final mix. The processed path runs through the compressor, EQ and pre-delay before the selected routing. The limiter acts on that path before the two signals meet.
+The dry input goes straight to Output Mix. The processed path boosts the treble before compression and applies a complementary cut after the selected routing. Stereo reflections add width when Reverb and Symphonic work together. The limiter acts on the processed signal before it meets the dry input.
 
-![Signal flow with the dry path, processed path and parallel delay and reverb branches](docs/signal-flow.svg)
+![Dry input and processed path with pre-emphasis, de-emphasis, stereo reflections and limiting, plus a detail of the parallel delay and reverb branches](docs/signal-flow.svg)
 
 [Settings and preset management](docs/user-guide.md) · [Routing examples](docs/user-guide.md#delay-reverb-and-modulation-order)
 
