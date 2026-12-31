@@ -4,6 +4,7 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](docs/development.md#native-plug-ins-and-tests)
 [![iPlug2](https://img.shields.io/badge/Framework-iPlug2-orange.svg)](https://github.com/iPlug2/iPlug2)
+[![DeepWiki](https://img.shields.io/badge/DeepWiki-softlotus-blue.svg)](https://deepwiki.com/yasuyuki-baba/softlotus)
 
 <img align="right" alt="VST® Compatible" src="docs/licenses/vst-compatible.png" width="96">
 
