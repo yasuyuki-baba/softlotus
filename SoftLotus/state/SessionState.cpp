@@ -95,11 +95,27 @@ bool SoftLotus::stateLoad (const clap_istream* stream) noexcept
     return true;
 }
 #elif defined AU_API
+OSStatus SoftLotus::SetAUCustomPreset (CFStringRef name)
+{
+    // A negative AU preset number labels the current values without recalling a bank slot.
+    if (!name || CFGetTypeID (name) != CFStringGetTypeID()) return kAudioUnitErr_InvalidPropertyValue;
+    const auto copy = CFStringCreateCopy (nullptr, name);
+    if (!copy) return kAudioUnitErr_InvalidPropertyValue;
+    {
+        std::lock_guard lock (sessionMutex);
+        session.auName.reset (copy, CFRelease);
+    }
+    InformHostOfPresetChange();
+    InformHostOfSessionChange();
+    return noErr;
+}
+
 AUPreset SoftLotus::GetAUPreset() const
 {
     // Keep the underlying factory slot for navigation and session recall. A negative
     // AU preset number identifies a user sound outside the factory bank.
     const auto current = sessionSnapshot();
+    if (current.auName) return { -1, CFStringCreateCopy (nullptr, current.auName.get()) };
     const char* name = current.user ? current.user.name.data() : GetPresetName (current.slot);
     return { current.user ? -1 : current.slot, CFStringCreateWithCString (nullptr, name, kCFStringEncodingUTF8) };
 }
@@ -119,7 +135,7 @@ OSStatus SoftLotus::SetState (CFPropertyListRef state)
             && CFNumberGetValue (n, kCFNumberSInt32Type, &value) && value == expected;
     };
     const auto version = CFDictionaryGetValue (dict, CFSTR (kAUPresetVersionKey));
-    const auto name = CFDictionaryGetValue (dict, CFSTR (kAUPresetNameKey));
+    const auto name = static_cast<CFStringRef> (CFDictionaryGetValue (dict, CFSTR (kAUPresetNameKey)));
     if (!version || CFGetTypeID (version) != CFNumberGetTypeID()
         || !name || CFGetTypeID (name) != CFStringGetTypeID()
         || !matches (CFSTR (kAUPresetTypeKey), GetAUPluginType())
@@ -130,8 +146,25 @@ OSStatus SoftLotus::SetState (CFPropertyListRef state)
     if (!data || CFGetTypeID (data) != CFDataGetTypeID()) return invalid;
     const auto size = CFDataGetLength (data);
     if (size <= 0 || size > maxSessionBytes) return invalid;
+    auto decoded = decodeSession ({ CFDataGetBytePtr (data), static_cast<size_t> (size) });
+    if (!decoded || NParams() != static_cast<int> (decoded->active.size())) return invalid;
+    auto& next = decoded->session;
+    // ClassInfo can be renamed by the host. Keep embedded user references
+    // authoritative when the enclosing dictionary still describes a factory slot.
+    const bool custom = CFDictionaryGetValue (dict, CFSTR ("SoftLotusCustomPreset")) == kCFBooleanTrue;
+    const auto original = CFStringCreateWithCString (nullptr, next.user ? next.user.name.data()
+                                                        : GetPresetName (next.slot), kCFStringEncodingUTF8);
+    if (!original) return invalid;
+    const bool renamed = !CFEqual (name, original);
+    CFRelease (original);
+    if (next.user ? custom && renamed : custom || renamed)
+    {
+        const auto copy = CFStringCreateCopy (nullptr, name);
+        if (!copy) return invalid;
+        next.auName.reset (copy, CFRelease);
+    }
     const auto previous = sessionSnapshot();
-    if (!restoreSession ({ CFDataGetBytePtr (data), static_cast<size_t> (size) })) return invalid;
+    applyState (decoded->active, next, Recall::project);
     OnRestoreState();
     if (!previous.samePreset (sessionSnapshot())) InformHostOfPresetChange();
     InformHostOfSessionChange();
@@ -225,6 +258,9 @@ void SoftLotus::applyState (const softlotus::SoundValues& values, const Session&
 #endif
         session.slot = next.slot;
         session.user = next.user;
+#if defined AU_API
+        session.auName = next.auName;
+#endif
         // A factory recall changes only the active side of a comparison.
         if (source == Recall::project)
         {

@@ -107,7 +107,7 @@ static void checkNotifications (AudioUnit unit, CFPropertyListRef comparison, CF
              "AU notified before restoring factory values");
     for (int slot : { -1, static_cast<int> (softlotus::factoryPresets.size()) })
     {
-        const AUPreset missing { slot, CFSTR ("Unknown") };
+        const AUPreset missing { slot, slot < 0 ? nullptr : CFSTR ("Unknown") };
         require (AudioUnitSetProperty (unit, present, global, 0, &missing, sizeof (missing)) != noErr
                  && changes.presets == 1, "AU accepted or notified an unsupported preset");
     }
@@ -291,6 +291,33 @@ int main (int argc, char** argv)
         return data;
     };
     auto saved = save();
+    // A negative preset names the edited sound, even if the name isn't a valid file name.
+    constexpr auto present = kAudioUnitProperty_PresentPreset;
+    const AUPreset host { -1, CFSTR ("Intro / Outro") };
+    require (AudioUnitSetProperty (unit, present, global, 0, &host, sizeof (host)) == noErr,
+             "AU rejected a host-named preset");
+    auto named = save();
+    const auto label = CFDictionaryGetValue (named, CFSTR (kAUPresetNameKey));
+    require (label && CFEqual (label, host.presetName) && CFEqual (payload (saved), payload (named)),
+             "AU lost the host preset name or modified the session");
+    const auto checkPreset = [&] (const AUPreset& expected) {
+        AUPreset current {};
+        UInt32 size = sizeof (current);
+        require (AudioUnitGetProperty (unit, present, global, 0, &current, &size) == noErr
+                 && current.presetNumber == expected.presetNumber && current.presetName
+                 && CFEqual (current.presetName, expected.presetName), "AU returned a stale preset");
+        CFRelease (current.presetName);
+    };
+    checkPreset (host);
+    const AUPreset factoryPreset { 0, CFSTR ("Soft Lotus") };
+    require (AudioUnitSetProperty (unit, present, global, 0, &factoryPreset, sizeof (factoryPreset)) == noErr,
+             "AU did not recall a factory preset after a custom preset");
+    checkPreset (factoryPreset);
+    require (restore (unit, named) == noErr && decay() == 6.5f, "AU lost a custom preset on restore");
+    CFRelease (named);
+    checkPreset (host);
+    require (restore (unit, saved) == noErr, "AU could not restore the original sound");
+    checkPreset (factoryPreset);
     setDecay (2.f);
     auto broken = CFDictionaryCreateMutableCopy (nullptr, 0, static_cast<CFDictionaryRef> (saved));
     const UInt8 byte = 0;

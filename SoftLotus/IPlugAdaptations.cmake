@@ -137,6 +137,7 @@ if(APPLE)
   softlotus_replace_exact(adapted 1 "  void InformListeners(" [=[protected:
   virtual double GetAUTailTime() const = 0;
   virtual AUPreset GetAUPreset() const = 0;
+  virtual OSStatus SetAUCustomPreset(CFStringRef name) = 0;
   void InformHostOfTailChange() { InformListeners(kAudioUnitProperty_TailTime, kAudioUnitScope_Global); }
   void InformHostOfSessionChange() { InformListeners(kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global); }
 private:
@@ -161,14 +162,23 @@ private:
       [=[  const auto preset = GetAUPreset();
   if (!preset.presetName) { CFRelease(pDict); return kAudioUnitErr_InvalidPropertyValue; }
   CFDictionarySetValue(pDict, CFSTR(kAUPresetNameKey), preset.presetName);
+  if (preset.presetNumber < 0) CFDictionarySetValue(pDict, CFSTR("SoftLotusCustomPreset"), kCFBooleanTrue);
   CFRelease(preset.presetName);]=])
     # OnPresetsModified and SetState notify only after a successful recall.
     softlotus_replace_exact(result 1 "  InformListeners(propID, scope);"
       [=[  if (propID != kAudioUnitProperty_PresentPreset && propID != kAudioUnitProperty_CurrentPreset
       && propID != kAudioUnitProperty_ClassInfo)
     InformListeners(propID, scope);]=])
-    softlotus_replace_exact(result 1 "      RestorePreset(presetIdx);"
-      [=[      if (!RestorePreset(presetIdx)) return kAudioUnitErr_InvalidPropertyValue;
+    softlotus_replace_exact(result 1 [=[      int presetIdx = ((AUPreset*) pData)->presetNumber;
+      RestorePreset(presetIdx);]=]
+      [=[      if (!pData) return kAudioUnitErr_InvalidPropertyValue;
+      const auto& preset = *static_cast<const AUPreset*>(pData);
+      if (preset.presetNumber < 0)
+      {
+        const auto status = SetAUCustomPreset(preset.presetName);
+        if (status != noErr) return status;
+      }
+      else if (!RestorePreset(preset.presetNumber)) return kAudioUnitErr_InvalidPropertyValue;
       if (propID == kAudioUnitProperty_CurrentPreset) InformListeners(propID, scope);]=])
     # A null inValue asks for the current value. The other form formats a
     # caller-supplied value without changing the parameter.

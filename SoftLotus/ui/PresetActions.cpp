@@ -117,6 +117,9 @@ void SoftLotus::editUserPreset (const Selection& target, UserEdit action, std::s
         std::lock_guard lock (sessionMutex);
         if (sessionLocked().selection() != target) return;
         session.user = updated;
+#if defined AU_API
+        if (target.user.name != updated.name) session.auName.reset();
+#endif
     }
 #if defined AU_API
     if (target.user.name != updated.name) InformHostOfPresetChange();
@@ -177,6 +180,9 @@ void SoftLotus::applySound (const Sound& sound, const Sound* alternate)
 #endif
             session.slot = sound.slot;
             session.user = sound.reference;
+#if defined AU_API
+            session.auName.reset();
+#endif
             if (alternate)
             {
                 session.other = *alternate;
