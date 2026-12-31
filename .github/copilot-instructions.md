@@ -16,7 +16,7 @@ Read `docs/requirements.md` and `docs/roadmap.md` before making implementation, 
 
 - Use Basic (six main controls) and Advanced (detailed editing) tabs in the standalone, CLAP, VST3 and AU editors. Keep preset selection common to both tabs.
 - Switching tabs preserves the settings. Both tabs control the same parameters.
-- Expose the active parameters to the DAW. Follow `docs/requirements.md` for legacy state loading and parameter numbering.
+- Expose the active parameters to the DAW. Follow `docs/requirements.md` for supported session and preset formats and parameter numbering.
 
 ## DSP design
 

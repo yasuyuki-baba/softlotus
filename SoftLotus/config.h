@@ -43,6 +43,7 @@
 #define CLAP_DESCRIPTION "A deep stereo reverb with echo and modulation"
 #define CLAP_FEATURES "audio-effect", "reverb", "mono", "stereo"
 #define ROBOTO_FN "Roboto-Regular.ttf"
+#define MPLUS_FN "MPLUS1p-Regular.ttf"
 
 #define APP_NUM_CHANNELS 2
 #define APP_N_VECTOR_WAIT 0

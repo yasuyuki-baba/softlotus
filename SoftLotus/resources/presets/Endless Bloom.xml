@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<SoftLotus version="3" name="Endless Bloom">
+<SoftLotus version="1" name="Endless Bloom">
   <decay>14</decay>
   <predelay>0</predelay>
   <feedback>36</feedback>

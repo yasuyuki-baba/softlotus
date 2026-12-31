@@ -10,7 +10,7 @@ enum ControlTag
 {
     motionTag = 100, echoTag, verbTag, toneTag, shimmerTag, mixTag,
     panelTag = 200, headingTag = 210, parallelMarkerTag = 220,
-    diagramTag = 300, presetTag, flowTag, tabTag, comparisonTag, copyTag, routingTag, routeMenuTag, logoTag
+    diagramTag = 300, presetTag, flowTag, tabTag, comparisonTag, copyTag, routingTag, routeMenuTag, logoTag, creditTag
 };
 
 inline constexpr int offset = parameterCount;

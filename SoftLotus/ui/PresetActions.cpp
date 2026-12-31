@@ -71,6 +71,8 @@ void SoftLotus::notifySessionEdit()
     if (_host.canUseState()) _host.stateMarkDirty();
 #elif defined VST3_API
     setDirty (true);
+#elif defined AU_API
+    InformHostOfSessionChange();
 #endif
 }
 
@@ -116,22 +118,10 @@ void SoftLotus::editUserPreset (const Selection& target, UserEdit action, std::s
         if (sessionLocked().selection() != target) return;
         session.user = updated;
     }
+#if defined AU_API
+    if (target.user.name != updated.name) InformHostOfPresetChange();
+#endif
     notifySessionEdit();
-}
-
-// Read the program and the live values from the same audio publication,
-// including a VST3 program change still waiting for controller refresh.
-std::pair<SoftLotus::Session, SoftLotus::Sound> SoftLotus::captureComparison() const
-{
-    std::pair<Session, Sound> result;
-    batch.captureSession ([&] {
-        auto& [current, active] = result;
-        current = sessionSnapshot();
-        active.slot = current.slot;
-        active.reference = current.user;
-        for (int id = 0; id < NParams(); ++id) active.values[id] = GetParam (id)->Value();
-    });
-    return result;
 }
 
 void SoftLotus::switchComparisonSide (bool nextB)
@@ -166,12 +156,25 @@ SoftLotus::Sound SoftLotus::referenceSound (const Session& current) const
 void SoftLotus::applySound (const Sound& sound, const Sound* alternate)
 {
 #if defined AU_API || defined VST3_API
-    const int previousSlot = sessionSnapshot().slot;
+    const auto previous = sessionSnapshot();
 #endif
     {
         const auto edit = editParameters();
+        // A host can synchronously save an undo snapshot in any gesture
+        // callback. Begin every changed lane while the old sound is intact.
+        std::array<bool, std::tuple_size_v<softlotus::SoundValues>> changed {};
+        for (int id = 0; id < NParams(); ++id)
+        {
+            const auto* param = GetParam (id);
+            const auto target = param->ToNormalized (sound.values[id]);
+            changed[id] = std::abs (target - param->GetNormalized()) >= 1e-10;
+            if (changed[id]) BeginInformHostOfParamChangeFromUI (id);
+        }
         {
             std::lock_guard lock (sessionMutex);
+#if defined VST3_API
+            pendingProgram.store (-1);
+#endif
             session.slot = sound.slot;
             session.user = sound.reference;
             if (alternate)
@@ -179,15 +182,21 @@ void SoftLotus::applySound (const Sound& sound, const Sound* alternate)
                 session.other = *alternate;
                 session.playingB = !session.playingB;
             }
+            for (int id = 0; id < NParams(); ++id)
+                GetParam (id)->Set (sound.values[id]);
         }
         selectSlot (sound.slot);
+#if defined VST3_API
+        syncControllerValues();
+#endif
+        // The new sound is complete before the first value/end callback.
+        // Send only notifications here, without applying each value again.
         for (int id = 0; id < NParams(); ++id)
         {
-            auto* param = GetParam (id);
-            const auto target = param->ToNormalized (sound.values[id]);
-            if (std::abs (target - param->GetNormalized()) < 1e-10) continue;
-            BeginInformHostOfParamChangeFromUI (id);
-            SendParameterValueFromUI (id, target);
+            if (!changed[id]) continue;
+            InformHostOfParamChange (id, GetParam (id)->GetNormalized());
+            OnParamChange (id, iplug::kUI);
+            OnParamChangeUI (id, iplug::kUI);
             EndInformHostOfParamChangeFromUI (id);
         }
         SendCurrentParamValuesFromDelegate();
@@ -195,9 +204,9 @@ void SoftLotus::applySound (const Sound& sound, const Sound* alternate)
     // A/B and Undo can switch slots without RestorePreset. Finish the edit
     // before notifying hosts that may query the new sound synchronously.
 #if defined AU_API
-    if (previousSlot != sound.slot) InformHostOfPresetChange();
+    if (!previous.samePreset (sessionSnapshot())) InformHostOfPresetChange();
 #elif defined VST3_API
-    if (previousSlot != sound.slot) OnPresetsModified();
+    if (previous.slot != sound.slot) OnPresetsModified();
 #endif
 }
 

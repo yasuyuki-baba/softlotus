@@ -1,10 +1,12 @@
 # Soft Lotus user guide
 
+<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
+
 [Overview and audio](../README.md) · [Installation](INSTALL.md)
 
 For a mono guitar track, select **mono to stereo** in a host that offers this layout. The dry signal reaches both channels at its original level, while the delay and reverb can spread across the stereo field. With a mono output, the plug-in averages the left and right returns. Stereo in and out remains the default.
 
-In Basic or Advanced, click the lotus icon or **Soft Lotus** in the upper left to see the build version. Click again or move the pointer away to bring back the logo.
+In Basic or Advanced, click the lotus icon or **Soft Lotus** in the upper left to see the build version. In the VST® 3 edition, the header also shows the trademark notice. Click again or move the pointer away to bring back the logo.
 
 ## Choose a preset
 
@@ -42,7 +44,7 @@ Tone moves in ten steps. Tone, Decay and Shimmer are dimmed when Reverb is off.
 
 Click DELAY in the signal flow to enable Echo on Velvet Haze. Chain PreDelay and Output Mix stay available regardless of stage switches.
 
-Basic and Advanced share the window width and remember their heights separately. Closing and reopening the editor on the same plug-in instance keeps the selected view.
+Basic and Advanced share the window width and remember their heights separately. Closing and reopening the editor on the same plug-in instance keeps the selected view. On Linux, if the DAW declines a larger window, Advanced fits the controls into the available space.
 
 An asterisk beside the preset name (for example, `Soft Lotus *`) means the current settings differ from that preset. Select the same preset again from **Factory** or **User** to reload its library settings, including bypassed stages. The asterisk also clears if you manually restore every value.
 
@@ -54,7 +56,9 @@ A and B each remember one edited sound. If you edit a second sound before clicki
 
 ### Save your own presets
 
-Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. **User** lists your saved sounds. Select **Save As** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
+Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
+
+Names can use up to 48 UTF-8 bytes. Most Japanese characters use three bytes each. To change a name, use **Rename** so the filename and the name inside the XML stay in sync. Copy and paste from another application if your host does not support your input method.
 
 If the DAW recalls a different preset or A/B side while you enter a name or confirm a deletion, Soft Lotus cancels the pending change. Reopen the menu on the sound you want to edit.
 
@@ -68,9 +72,11 @@ The plug-in creates two folders under the following per-user locations.
 | macOS | `~/Library/Application Support/Soft Lotus/Presets` |
 | Windows | `%LOCALAPPDATA%\Soft Lotus\Presets` |
 
-Each new instance installs missing **Factory** XML files and reads the existing files. A valid local edit takes effect in the next instance. A missing or unreadable sound falls back to the embedded version. Upgrades replace only unchanged copies of known older factory sounds. They preserve local edits and your User library. To restore a distributed sound, move its XML file out of Factory and open a new instance. The plug-in writes your own sounds to **User**, one XML file per sound.
+Each new instance installs missing **Factory** XML files and reads the existing files. A valid local edit takes effect in the next instance. A missing or unreadable sound falls back to the embedded version. Soft Lotus leaves edited files and your User library in place. To restore a distributed sound, move its XML file out of Factory and open a new instance. The plug-in writes your own sounds to **User**, one XML file per sound.
 
-When loading Factory and User XML, the plug-in ignores extra fields. Saving or renaming a user preset writes only the current settings and drops those extra fields.
+If a file cannot be used, open **File issues** in the preset menu and select its name to see why. When copying a preset by hand, keep the filename identical to the XML name followed by lowercase `.xml`. The plug-in checks User files each time you open the menu. Open a new instance to recheck Factory files.
+
+Factory and User presets use preset format version 1. The separate `pluginVersion` attribute identifies the build that saved the file. Soft Lotus ignores extra fields when opening them. Saving or renaming a user preset writes only the current settings and drops those extra fields.
 
 The User folder also contains `.softlotus.lock` to coordinate changes across instances. Leave this file in place. If another instance is writing, try again when it finishes. If the preset has changed, use **Save As** to keep your edits or reload the updated preset.
 
@@ -80,7 +86,7 @@ A starts with your current sound. Switch to **B** for the first time to hear the
 
 Each side keeps its own preset and edits. Preset selection affects only the active side. **A > B** or **B > A** overwrites the other side without switching. The two sides share the running reverb and delay tails.
 
-Saving a plug-in session stores both sounds and the active side. Reopening it restores the preset name and saved parameter values.
+Saving your DAW project stores both sounds and the active side in the project. Reopening it restores the preset names and saved parameter values, even if a user preset file has moved. Soft Lotus records its plug-in version in the project and in newly written preset files.
 
 ### Read the visualizer in Basic
 
@@ -112,13 +118,15 @@ In **Advanced → Stereo Delay**, turn on **Sync** and choose **Left Note** and 
 
 Soft Lotus, Lotus Choir and Prism Drift start with 1/8 on the left and 1/8D on the right. Crystal Rain uses 1/8 and 1/4. Endless Bloom uses fixed times. Velvet Haze starts with Delay and Sync off.
 
-Turn Sync off to return to **Left Delay** and **Right Delay** in milliseconds. Both sets of values are saved. Tempo changes leave the preset unedited. Sync starts at 120 BPM until the host supplies a tempo. If tempo information drops out, VST3, CLAP and AU keep the last valid tempo. Each tap is limited to 12 seconds.
+Turn Sync off to return to **Left Delay** and **Right Delay** in milliseconds. Both sets of values are saved. Tempo changes leave the preset unedited. Sync starts at 120 BPM until the host supplies a tempo. If tempo information drops out, VST 3, CLAP and AU keep the last valid tempo. Each tap is limited to 12 seconds.
 
 ## Signal flow
 
 Basic and Advanced share a signal flow strip below the preset selector. Click a block to switch that effect on or off. Dimmed blocks are bypassed. The strip follows the preset, routing and modulation position. Stacked Delay and Reverb blocks indicate parallel processing.
 
-Stage switches fade over 30 ms. Switching Delay fully off clears its history. Stereo Delay time and Chain PreDelay changes crossfade between fixed read positions to keep the echoes in tune.
+Stage switches usually fade over 30 ms. If you turn Reverb back on after a full bypass in a serial route with **Reverb Mix** at 100%, the fade takes 180 ms plus **Reverb PreDelay** (up to 515 ms total). This gives the reflections time to build.
+
+Switching Delay fully off clears its history. Stereo Delay time and Chain PreDelay changes crossfade between fixed read positions to keep the echoes in tune.
 
 The original input splits off before high-frequency emphasis. The processed signal gets a complementary treble cut before peak limiting. These filters slightly color the sound even with all five stages off. For the original input, set Mix to 0% or bypass the plug-in in your host. **Output Mix** (Basic **Mix**) blends it with the processed signal after the peak limiter. At 100%, you hear the full chain, including any direct sound retained by individual stages.
 
@@ -143,7 +151,6 @@ Click **Routing** at the right end of the signal flow in Basic or Advanced. Choo
 
 In the last two rows, both effects receive the same signal. Their individual Mix controls scale the wet returns. **Reverb Share** blends those returns from delay only (0%) to reverb only (100%). **Parallel Mix** blends that result with the signal entering the pair, which already includes any upstream processing. **Parallel Level** sets the gain of the combined signal. Switching to a serial route hides these three controls and keeps their settings.
 
-## Migrate older sessions
+---
 
-- **Tempo sync** adds three controls after the existing 40 parameters. Sessions from the previous six- and nine-program banks and older user XML files open with Sync off, preserving their millisecond times. Reselect a factory preset to use its new settings.
-- **JUCE 0.1.x** sessions need the old plug-in to reproduce their original sound. The iPlug2 version has a different plug-in ID and state format. To migrate, duplicate the session, set the corresponding parameters and automation on a new instance, and verify playback.
+VST is a registered trademark of Steinberg Media Technologies GmbH.

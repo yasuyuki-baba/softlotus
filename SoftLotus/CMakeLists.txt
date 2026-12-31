@@ -8,16 +8,13 @@ foreach(name IN ITEMS "Mild Motion" "Pearly Chords" "Lush Strings" "Staccato Vib
 endforeach()
 foreach(name IN ITEMS "Soft Lotus" "Lotus Choir" "Endless Bloom" "Prism Drift"
                       "Velvet Haze" "Crystal Rain")
-  set(xml "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${name}.xml")
-  list(APPEND factory_files "${xml}")
-  configure_file("${xml}" "${CMAKE_BINARY_DIR}/out/Factory/${name}.xml" COPYONLY)
+  list(APPEND factory_files "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${name}.xml")
 endforeach()
-file(GLOB previous_factory CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/previous/*/*.xml")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${previous_factory})
 set(embed_script "${CMAKE_CURRENT_SOURCE_DIR}/scripts/embed_presets.py")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${embed_script}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${embed_script}" ${factory_files})
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${embed_script}"
-                        "${CMAKE_CURRENT_BINARY_DIR}/FactoryPresets.inc" ${factory_files}
+                        "${CMAKE_CURRENT_BINARY_DIR}/FactoryPresets.inc" "${CMAKE_BINARY_DIR}/out/Factory"
+                        "${SOFTLOTUS_VERSION}" ${factory_files}
                 COMMAND_ERROR_IS_FATAL ANY)
 include_directories("${CMAKE_CURRENT_BINARY_DIR}" "${SOFTLOTUS_GENERATED}")
 
@@ -56,16 +53,19 @@ inline constexpr unsigned char logoSVG[] = R"svg(@logo_svg@)svg";
   if(SOFTLOTUS_BUILD_STANDALONE)
     list(APPEND softlotus_formats APP)
   endif()
+  set(font_notices "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/LICENSE-Roboto.txt"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/LICENSE-MPLUS1p.txt")
   iplug_add_plugin(SoftLotus
     SOURCES SoftLotus.cpp SoftLotus.h config.h resources/resource.h
             state/SessionState.cpp ui/Editor.cpp ui/PresetActions.cpp
-    RESOURCES resources/fonts/Roboto-Regular.ttf resources/fonts/LICENSE-Roboto.txt
+    RESOURCES resources/fonts/Roboto-Regular.ttf resources/fonts/MPLUS1p-Regular.ttf ${font_notices}
     RC_INCLUDE_DIRS "${SOFTLOTUS_GENERATED}"
     FORMATS ${softlotus_formats}
     LINK softlotus-dsp)
   # iPlug2 creates its AUv2 interface during iplug_add_plugin. Adapt the
   # interface sources once all requested formats have been configured.
   include(IPlugAdaptations.cmake)
+  include(PresetParser.cmake)
   if(APPLE)
     foreach(format IN ITEMS AU CLAP VST3 macOS)
       string(TOLOWER "${format}" suffix)
@@ -118,20 +118,17 @@ inline constexpr unsigned char logoSVG[] = R"svg(@logo_svg@)svg";
   softlotus_sdk_notice(VST3 "${VST3_SDK_DIR}/LICENSE.txt")
   softlotus_sdk_notice(CLAP "${CLAP_SDK_DIR}/LICENSE")
   softlotus_sdk_notice(CLAP-helpers "${CLAP_HELPERS_DIR}/LICENSE")
-  install(FILES resources/iPlug2-dependencies.txt resources/fonts/LICENSE-Roboto.txt DESTINATION licenses COMPONENT notices)
+  install(FILES resources/iPlug2-dependencies.txt ${font_notices}
+          "${PROJECT_SOURCE_DIR}/docs/licenses/vst-compatible.png" DESTINATION licenses COMPONENT notices)
 
   target_compile_definitions(SoftLotus-vst3 PRIVATE VST3_PRESET_LIST=1)
   if(WIN32)
     add_custom_command(TARGET SoftLotus-clap POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE:SoftLotus-clap>.resources"
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-              "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/LICENSE-Roboto.txt"
-              "$<TARGET_FILE:SoftLotus-clap>.resources/LICENSE-Roboto.txt"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${font_notices} "$<TARGET_FILE:SoftLotus-clap>.resources"
       VERBATIM)
     add_custom_command(TARGET SoftLotus-vst3 POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-              "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/LICENSE-Roboto.txt"
-              "$<TARGET_FILE_DIR:SoftLotus-vst3>/../Resources/LICENSE-Roboto.txt"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${font_notices} "$<TARGET_FILE_DIR:SoftLotus-vst3>/../Resources"
       VERBATIM)
   endif()
 
@@ -192,11 +189,17 @@ if(SOFTLOTUS_ENABLE_BENCHMARK)
 endif()
 
 if(SOFTLOTUS_ENABLE_TESTS)
+  add_test(NAME softlotus-embed-presets COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_embed_presets.py")
   if(SOFTLOTUS_BUILD_PLUGIN)
     add_executable(softlotus-preset-tests tests/PresetTests.cpp)
     target_include_directories(softlotus-preset-tests PRIVATE "${IPLUG2_DIR}/WDL")
     target_compile_features(softlotus-preset-tests PRIVATE cxx_std_20)
     add_test(NAME softlotus-presets COMMAND softlotus-preset-tests)
+    add_executable(softlotus-session-tests tests/SessionXMLTests.cpp)
+    target_include_directories(softlotus-session-tests PRIVATE "${IPLUG2_DIR}/WDL")
+    target_compile_features(softlotus-session-tests PRIVATE cxx_std_20)
+    add_test(NAME softlotus-session-xml COMMAND softlotus-session-tests)
   endif()
   find_package(Threads REQUIRED)
   add_executable(softlotus-thread-tests tests/ThreadTests.cpp)
@@ -270,7 +273,7 @@ if(SOFTLOTUS_ENABLE_TESTS AND TARGET SoftLotus-vst3 AND (WIN32 OR CMAKE_SYSTEM_N
     "${VST3_SDK_DIR}/pluginterfaces/base/coreiids.cpp"
     "${VST3_SDK_DIR}/pluginterfaces/base/funknown.cpp"
     "${VST3_SDK_DIR}/public.sdk/source/common/memorystream.cpp")
-  target_include_directories(softlotus-vst3-tests PRIVATE "${VST3_SDK_DIR}")
+  target_include_directories(softlotus-vst3-tests PRIVATE "${VST3_SDK_DIR}" "${IPLUG2_DIR}/WDL")
   target_link_libraries(softlotus-vst3-tests PRIVATE Threads::Threads)
   target_compile_features(softlotus-vst3-tests PRIVATE cxx_std_20)
   if(WIN32)
@@ -289,6 +292,7 @@ endif()
 if(SOFTLOTUS_ENABLE_TESTS AND APPLE AND TARGET SoftLotus-au)
   add_executable(softlotus-au-tests tests/AUStateTests.cpp)
   target_compile_features(softlotus-au-tests PRIVATE cxx_std_20)
+  target_include_directories(softlotus-au-tests PRIVATE "${IPLUG2_DIR}/WDL")
   target_link_libraries(softlotus-au-tests PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
   add_dependencies(softlotus-au-tests SoftLotus-au)
   softlotus_host_test(au "$<TARGET_FILE:SoftLotus-au>")
@@ -296,7 +300,7 @@ endif()
 
 if(SOFTLOTUS_ENABLE_TESTS AND TARGET SoftLotus-clap)
   add_executable(softlotus-clap-tests tests/CLAPTests.cpp)
-  target_include_directories(softlotus-clap-tests PRIVATE "${CLAP_SDK_DIR}/include")
+  target_include_directories(softlotus-clap-tests PRIVATE "${CLAP_SDK_DIR}/include" "${IPLUG2_DIR}/WDL")
   target_compile_features(softlotus-clap-tests PRIVATE cxx_std_20)
   if(WIN32)
     target_compile_definitions(softlotus-clap-tests PRIVATE NOMINMAX)
@@ -311,19 +315,60 @@ if(SOFTLOTUS_ENABLE_TESTS AND TARGET SoftLotus-clap)
 endif()
 
 if(SOFTLOTUS_ENABLE_TESTS AND TARGET SoftLotus-clap AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  option(SOFTLOTUS_TEST_EDITOR "Exercise the CLAP editor in a private Xvfb display" OFF)
+  option(SOFTLOTUS_TEST_EDITOR "Exercise the Linux plug-in editors in private Xvfb displays" OFF)
   if(SOFTLOTUS_TEST_EDITOR)
     find_program(SOFTLOTUS_XVFB Xvfb REQUIRED)
     find_package(X11 REQUIRED COMPONENTS Xtst)
+    find_package(OpenGL REQUIRED)
+    find_library(SOFTLOTUS_TEST_EGL EGL REQUIRED)
     add_executable(softlotus-editor-tests tests/EditorTests.cpp)
     target_compile_features(softlotus-editor-tests PRIVATE cxx_std_20)
-    target_include_directories(softlotus-editor-tests PRIVATE "${CLAP_SDK_DIR}/include")
-    target_link_libraries(softlotus-editor-tests PRIVATE Threads::Threads X11::X11 X11::Xtst ${CMAKE_DL_LIBS})
+    target_include_directories(softlotus-editor-tests PRIVATE "${CLAP_SDK_DIR}/include" "${IPLUG2_DIR}/WDL")
+    target_link_libraries(softlotus-editor-tests PRIVATE Threads::Threads X11::X11 X11::Xtst
+      OpenGL::GL ${SOFTLOTUS_TEST_EGL} ${CMAKE_DL_LIBS})
     add_dependencies(softlotus-editor-tests SoftLotus-clap)
     add_test(NAME softlotus-editor COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_editor.py" "${SOFTLOTUS_XVFB}"
       "$<TARGET_FILE:softlotus-editor-tests>" "${clap_plugin_path}")
-    set_tests_properties(softlotus-editor PROPERTIES TIMEOUT 120 LABELS concurrency)
+    # Allow the full software-rendered interaction test to finish on shared
+    # runners. Keep the short graphics scenarios on their own tighter limit.
+    set_tests_properties(softlotus-editor PROPERTIES TIMEOUT 210 LABELS concurrency)
+    if(IGRAPHICS_BACKEND STREQUAL "NANOVG" AND IGRAPHICS_RENDERER STREQUAL "GL3")
+      # Exercise both host attachment paths, including a current GLX context
+      # where NanoVG cannot compile the shaders needed for the first frame.
+      function(softlotus_graphics_test format host scenario)
+        set(test "softlotus-editor-${format}-${scenario}")
+        add_test(NAME ${test} COMMAND "${Python3_EXECUTABLE}"
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_editor.py" "${SOFTLOTUS_XVFB}"
+          "$<TARGET_FILE:${host}>" "$<TARGET_FILE:SoftLotus-${format}>" "--${scenario}")
+        set_tests_properties(${test} PROPERTIES TIMEOUT 30 LABELS graphics)
+      endfunction()
+      target_compile_definitions(softlotus-vst3-tests PRIVATE SOFTLOTUS_TEST_EDITOR)
+      target_link_libraries(softlotus-vst3-tests PRIVATE X11::X11 X11::Xtst OpenGL::GL ${SOFTLOTUS_TEST_EGL})
+      foreach(scenario IN ITEMS reject-indirect reject-indirect-allowed
+                                reject-indirect-multiscreen reject-indirect-multiscreen-allowed
+                                reject-glx-fallback reject-glx-fallback-allowed
+                                reject-glx-fallback-multiscreen reject-glx-fallback-multiscreen-allowed
+                                reject-other-screen reject-mixed-depth reject-no-glx reject-gl31 reject-glsl140
+                                reject-stale-parent reject-zero-parent
+                                destroy-parent destroy-parent-tick destroy-parent-scale
+                                host-egl host-gles restore-size deny-resize)
+        softlotus_graphics_test(clap softlotus-editor-tests ${scenario})
+        softlotus_graphics_test(vst3 softlotus-vst3-tests ${scenario})
+      endforeach()
+      softlotus_graphics_test(vst3 softlotus-vst3-tests accept-gl32)
+      softlotus_graphics_test(vst3 softlotus-vst3-tests accept-multiscreen)
+      softlotus_graphics_test(vst3 softlotus-vst3-tests accept-mixed-depth)
+      softlotus_graphics_test(vst3 softlotus-vst3-tests destroy-parent-size)
+      softlotus_graphics_test(vst3 softlotus-vst3-tests session)
+      softlotus_graphics_test(clap softlotus-editor-tests text-entry)
+      softlotus_graphics_test(clap softlotus-editor-tests preset-names)
+      set_tests_properties(softlotus-editor-clap-text-entry PROPERTIES TIMEOUT 90
+        ENVIRONMENT "SOFTLOTUS_EDITOR_TIMEOUT=75")
+      softlotus_graphics_test(clap softlotus-editor-tests reparent)
+      softlotus_graphics_test(clap softlotus-editor-tests hidden-size)
+      softlotus_graphics_test(clap softlotus-editor-tests floating)
+    endif()
     if(SOFTLOTUS_ENABLE_TSAN)
       # Single-thread only the software renderer. The editor and audio worker
       # still overlap. Keep the system font library exceptions local to Xvfb.

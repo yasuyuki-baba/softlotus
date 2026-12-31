@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PresetText.h"
 #include <cerrno>
 #include <cstdio>
 #include <filesystem>
@@ -30,11 +31,13 @@ inline fs::path utf8Path (std::string_view text)
 inline std::string readXML (const fs::path& file)
 {
     const std::runtime_error invalid ("Invalid or unsupported Soft Lotus preset.");
-    if (!fs::is_regular_file (file) || fs::file_size (file) > 8192) throw invalid;
+    if (!fs::is_regular_file (file)) throw invalid;
+    checkXMLSize (fs::file_size (file));
     std::ifstream in (file, std::ios::binary);
-    std::string xml (8193, 0);
+    std::string xml (xmlByteLimit + 1, 0);
     in.read (xml.data(), xml.size());
     xml.resize (in.gcount());
+    checkXMLSize (xml.size()); // The file may have changed between stat and read.
     if (!in.eof()) throw invalid;
     return xml;
 }

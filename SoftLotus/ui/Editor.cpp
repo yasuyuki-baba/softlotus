@@ -2,6 +2,9 @@
 #include "../SoftLotus.h"
 
 #if IPLUG_EDITOR
+#ifdef IGRAPHICS_NANOVG
+#include "nanovg.h"
+#endif
 #include "SoftLotusLogo.h"
 #include "Palette.h"
 #include "PresetControl.h"
@@ -60,8 +63,7 @@ public:
     void OnMouseDown (float, float, const IMouseMod& mod) override
     {
         if (!mod.L) return;
-        showVersion = !showVersion;
-        SetDirty (false);
+        displayVersion (!showVersion);
     }
 
     void OnMouseOver (float x, float y, const IMouseMod& mod) override
@@ -72,12 +74,22 @@ public:
 
     void OnMouseOut() override
     {
-        showVersion = false;
+        displayVersion (false);
         if (GetMouseIsOver()) GetUI()->SetMouseCursor();
         IControl::OnMouseOut();
     }
 
 private:
+    void displayVersion (bool visible)
+    {
+        if (showVersion == visible) return;
+        showVersion = visible;
+#if defined VST3_API
+        GetUI()->GetControlWithTag (creditTag)->Hide (!visible);
+#endif
+        SetDirty (false);
+    }
+
     ISVG logo;
     bool showVersion = false;
 };
@@ -134,6 +146,9 @@ void resizeEditor (IGraphics* graphics, const EditorLayout& layout, const IRECT&
     graphics->GetControlWithTag (diagramTag)->SetTargetAndDrawRECTs (layout.diagramBounds);
     graphics->GetControlWithTag (logoTag)->SetTargetAndDrawRECTs (layout.logoBounds);
     graphics->GetControlWithTag (presetTag)->SetTargetAndDrawRECTs (layout.presetBounds);
+#if defined VST3_API
+    graphics->GetControlWithTag (creditTag)->SetTargetAndDrawRECTs (layout.presetBounds.Union (layout.copyBounds));
+#endif
     graphics->GetControlWithTag (routingTag)->SetTargetAndDrawRECTs (layout.routingBounds);
     graphics->GetControlWithTag (routeMenuTag)->SetTargetAndDrawRECTs (bounds);
     graphics->GetControlWithTag (flowTag)->SetTargetAndDrawRECTs (layout.flowBounds);
@@ -251,10 +266,11 @@ void SoftLotus::configureEditor()
     {
         const auto bounds = graphics->GetBounds();
         const EditorLayout layout (bounds);
+        // A host can restore the view size before the first control is attached.
+        editorWidth = graphics->Width();
+        (advancedView ? advancedHeight : basicHeight) = graphics->Height();
         if (graphics->NControls())
         {
-            editorWidth = graphics->Width();
-            (advancedView ? advancedHeight : basicHeight) = graphics->Height();
             resizeEditor (graphics, layout, bounds);
             return;
         }
@@ -263,6 +279,13 @@ void SoftLotus::configureEditor()
         graphics->EnableTooltips (true);
         graphics->AttachCornerResizer (EUIResizerMode::Size, true);
         graphics->LoadFont (DEFAULT_FONT, ROBOTO_FN);
+#ifdef IGRAPHICS_NANOVG
+        // The menu, text entry and preset display share this context. Keep
+        // Roboto's metrics for Latin text and fall back for Japanese glyphs.
+        constexpr auto japanese = "SoftLotusJapanese";
+        if (graphics->LoadFont (japanese, MPLUS_FN))
+            nvgAddFallbackFont (static_cast<NVGcontext*> (graphics->GetDrawContext()), DEFAULT_FONT, japanese);
+#endif
         graphics->AttachTextEntryControl();
         graphics->AttachPopupMenuControl (IText (14.f));
         const auto& background = palette::background;
@@ -315,6 +338,13 @@ void SoftLotus::configureEditor()
             button->SetDirty (false);
         }, "A > B", headerStyle);
         graphics->AttachControl (copy, copyTag);
+#if defined VST3_API
+        // The 34-pixel header is too short for the minimum logo size.
+        auto* credit = new ITextControl (layout.presetBounds.Union (layout.copyBounds),
+            "VST\xc2\xae 3   -   VST is a registered trademark of Steinberg Media Technologies GmbH.",
+            IText (15.f, palette::label), palette::background);
+        graphics->AttachControl (credit, creditTag)->Hide (true);
+#endif
         for (int group = 0; group < static_cast<int> (titles.size()); ++group)
         {
             graphics->AttachControl (new IPanelControl (layout.panels[group], palette::panel), panelTag + group);

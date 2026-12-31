@@ -1,3 +1,4 @@
+#include "ParameterText.h"
 #include "PresetPaths.h"
 #include "SoftLotus.h"
 #include "dsp/Tail.h"
@@ -18,30 +19,33 @@ void SoftLotus::SendParameterValueFromUI (int id, double normalized)
     else send();
 }
 
-// The adapter's default mapping returns zero for every unknown display label.
-// Match the registered ASCII labels in either CLAP UTF-8 or VST3 UTF-16 text.
+// Match registered ASCII labels in CLAP UTF-8 or VST3 UTF-16 text.
 template<class Char>
-static bool parseLabel (const IParam& parameter, const Char* input, double& value)
+static bool matchesHostLabel (std::basic_string_view<Char> text, std::string_view label)
 {
-    if (!input) return false;
-    std::basic_string_view<Char> text (input);
     const auto space = [] (auto c) { return c == ' ' || (c >= '\t' && c <= '\r'); };
     while (!text.empty() && space (text.front())) text.remove_prefix (1);
     while (!text.empty() && space (text.back())) text.remove_suffix (1);
-    if (text.empty()) return false;
     const auto lower = [] (auto c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; };
+    return !text.empty() && std::equal (text.begin(), text.end(), label.begin(), label.end(),
+                                        [&] (auto a, auto b) { return lower (a) == lower (b); });
+}
+
+// Host conversions must report invalid text. The editor's StringToValue
+// fallback intentionally keeps the current value instead.
+template<class Char>
+static std::optional<double> parseHostValue (const IParam& parameter, const Char* input)
+{
+    if (!input) return std::nullopt;
+    std::basic_string_view<Char> text (input);
+    if (!parameter.NDisplayTexts()) return softlotus::parseParameterText (text, parameter.GetLabel());
+
     for (int i = 0; i < parameter.NDisplayTexts(); ++i)
     {
         double plain;
-        std::string_view label (parameter.GetDisplayTextAtIdx (i, &plain));
-        if (std::equal (text.begin(), text.end(), label.begin(), label.end(),
-                        [&] (auto a, auto b) { return lower (a) == lower (b); }))
-        {
-            value = plain;
-            return true;
-        }
+        if (matchesHostLabel (text, parameter.GetDisplayTextAtIdx (i, &plain))) return plain;
     }
-    return false;
+    return std::nullopt;
 }
 #endif
 
@@ -97,10 +101,12 @@ void SoftLotus::EndInformHostOfParamChange (int id)
 
 bool SoftLotus::paramsTextToValue (clap_id id, const char* text, double* value) noexcept
 {
-    if (id >= static_cast<clap_id> (NParams()) || !text || !value) return false;
+    if (id >= static_cast<clap_id> (NParams()) || !value) return false;
     const auto& parameter = *GetParam (id);
-    if (parameter.NDisplayTexts()) return parseLabel (parameter, text, *value);
-    *value = parameter.ToNormalized (parameter.StringToValue (text));
+    const auto plain = parseHostValue (parameter, text);
+    if (!plain) return false;
+    // CLAP exposes stepped controls in plain units.
+    *value = parameter.Type() == IParam::kTypeDouble ? parameter.ToNormalized (*plain) : *plain;
     return true;
 }
 
@@ -112,22 +118,47 @@ void SoftLotus::OnIdle()
 }
 #endif
 #elif defined VST3_API
+Steinberg::tresult PLUGIN_API SoftLotus::getParamStringByValue (Steinberg::Vst::ParamID id,
+    Steinberg::Vst::ParamValue normalized, Steinberg::Vst::String128 text)
+{
+    if (id != kPresetParam) return iplug::Plugin::getParamStringByValue (id, normalized, text);
+    if (!text || !(normalized >= 0. && normalized <= 1.)) return Steinberg::kResultFalse;
+    const int slot = static_cast<int> (std::round (normalized * (NPresets() - 1)));
+    return getProgramName (kPresetParam, slot, text);
+}
+
 Steinberg::tresult PLUGIN_API SoftLotus::getParamValueByString (Steinberg::Vst::ParamID id,
     Steinberg::Vst::TChar* text, Steinberg::Vst::ParamValue& normalized)
 {
-    if (id >= static_cast<Steinberg::Vst::ParamID> (NParams()) || !GetParam (id)->NDisplayTexts())
+    if (id == kPresetParam)
+    {
+        if (!text) return Steinberg::kResultFalse;
+        const std::u16string_view input (text);
+        for (int slot = 0; slot < NPresets(); ++slot)
+        {
+            if (!matchesHostLabel (input, GetPresetName (slot))) continue;
+            normalized = double (slot) / (NPresets() - 1);
+            return Steinberg::kResultOk;
+        }
+        // Some hosts send the normalized number instead of the program name.
+        const auto value = softlotus::parseParameterText (input, {});
+        if (!value || *value < 0. || *value > 1.) return Steinberg::kResultFalse;
+        normalized = *value;
+        return Steinberg::kResultOk;
+    }
+    if (id >= static_cast<Steinberg::Vst::ParamID> (NParams()))
         return iplug::Plugin::getParamValueByString (id, text, normalized);
     const auto& parameter = *GetParam (id);
-    double plain;
-    if (!parseLabel (parameter, text, plain)) return Steinberg::kResultFalse;
-    normalized = parameter.ToNormalized (plain);
+    const auto plain = parseHostValue (parameter, text);
+    if (!plain) return Steinberg::kResultFalse;
+    normalized = parameter.ToNormalized (*plain);
     return Steinberg::kResultOk;
 }
 #endif
 
 SoftLotus::SoftLotus (const InstanceInfo& info)
     : iplug::Plugin (info, MakeConfig (static_cast<int> (softlotus::parameterCount) + softlotus::effects::fxParameterCount, static_cast<int> (softlotus::factoryPresets.size()))),
-      factoryBank (softlotus::presets::loadFactory (softlotus::presets::root()))
+      factoryBank (softlotus::presets::loadFactory (softlotus::presets::root(), &factoryIssues))
 {
 #if defined VST3_API
     processContextRequirements.needTempo();
@@ -154,8 +185,12 @@ SoftLotus::SoftLotus (const InstanceInfo& info)
         else if (spec.isToggle())
             GetParam (softlotus::parameterCount + index)->InitBool (name.c_str(), spec.defaultValue == 1.0f);
         else
-            GetParam (softlotus::parameterCount + index)->InitDouble (name.c_str(), spec.defaultValue,
-                spec.minimum, spec.maximum, spec.step, spec.unit);
+        {
+            auto* param = GetParam (softlotus::parameterCount + index);
+            param->InitDouble (name.c_str(), spec.defaultValue, spec.minimum, spec.maximum, spec.step, spec.unit);
+            // Promoting 0.1f to double makes iPlug infer six decimal places.
+            if (spec.step == .1f) param->SetDisplayPrecision (1);
+        }
     }
     // Keep DAW parameter defaults stable while starting with the installed first program.
     for (int id = 0; id < NParams(); ++id) GetParam (id)->Set (factoryBank.front().value (id));
@@ -253,10 +288,16 @@ Steinberg::tresult PLUGIN_API SoftLotus::setParamNormalized (Steinberg::Vst::Par
         if (!softlotus::VST3Notifications::sameValue (value, GetParam (id)->GetNormalized()))
             vstNotifications.clear();
     }
-    else if (id == kBypassParam && !running)
+    else if (id == kBypassParam)
     {
         const bool bypass = value > .5;
-        if (vstBypass.exchange (bypass) != bypass) vstNotifications.clear();
+        const auto action = vstNotifications.controllerPoint (softlotus::VST3Notifications::bypassLane, bypass, running);
+        if (action == Action::acknowledge)
+        {
+            SetVST3ParamNormalized (id, vstBypass.load());
+            return Steinberg::kResultOk;
+        }
+        if (action == Action::apply && vstBypass.exchange (bypass) != bypass) vstNotifications.clear();
     }
     return iplug::Plugin::setParamNormalized (id, value);
 }
@@ -445,7 +486,7 @@ struct SoftLotus::VstBlock
     bool bypass, hasBypass = false;
 
     VstBlock (SoftLotus& owner, int length)
-        : plugin (owner), frames (length), bypass (owner.audioParameters.bypass)
+        : plugin (owner), frames (length), notifications (owner.vstNotifications), bypass (owner.audioParameters.bypass)
     {
         const auto controls = static_cast<Steinberg::Vst::ParamID> (plugin.NParams());
         const int count = plugin.vstChanges ? plugin.vstChanges->getParameterCount() : 0;
@@ -506,6 +547,7 @@ struct SoftLotus::VstBlock
                 {
                     bypass = lane.value > .5;
                     hasBypass = true;
+                    notifications.recordPoint (softlotus::VST3Notifications::bypassLane, bypass);
                 }
                 else
                 {
@@ -546,17 +588,17 @@ struct SoftLotus::VstBlock
     {
         // A restore or grouped edit that overtook this block wins as a
         // whole, including the program and bypass bit.
-        if (!changed)
+        if (!changed && !hasBypass)
         {
             plugin.vstNotifications.endBlockSequence();
-            if (!hasBypass) return;
+            return;
         }
         plugin.batch.publishAudio (plugin.audioGeneration, [&] () noexcept {
             changed &= ~plugin.batch.manualEdits();
             auto mask = changed;
             for (int id = 0; mask; ++id, mask >>= 1)
                 if (mask & 1) plugin.GetParam (id)->Set (values[id]);
-            if (changed) plugin.vstNotifications.publish (notifications);
+            if (changed || hasBypass) plugin.vstNotifications.publish (notifications);
             if (notifications.last >= 0) plugin.pendingProgram.store (notifications.last);
             else if (changed) plugin.pendingVstControls.fetch_or (changed);
             if (hasBypass)

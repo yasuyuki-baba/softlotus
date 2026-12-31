@@ -65,11 +65,14 @@ static void checkNotifications (AudioUnit unit, CFPropertyListRef comparison, CF
 {
     constexpr auto global = kAudioUnitScope_Global;
     constexpr AudioUnitPropertyID present = kAudioUnitProperty_PresentPreset;
+    constexpr AudioUnitPropertyID info = kAudioUnitProperty_ClassInfo;
     constexpr AudioUnitPropertyID tail = kAudioUnitProperty_TailTime;
     struct Changes
     {
         int presets = 0;
+        int sessions = 0;
         int slot = -1;
+        CFStringRef expectedName = nullptr;
         float decay = 0;
         double seconds = -1.;
     } changes;
@@ -77,23 +80,27 @@ static void checkNotifications (AudioUnit unit, CFPropertyListRef comparison, CF
                                                       AudioUnitScope, AudioUnitElement) {
         auto& observed = *static_cast<Changes*> (user);
         if (id == tail) observed.seconds = tailTime (au);
+        if (id == info) ++observed.sessions;
         if (id != present) return;
         AUPreset current {};
         UInt32 size = sizeof (current);
         require (AudioUnitGetProperty (au, present, global, 0, &current, &size) == noErr,
                  "Cannot read the current AU preset");
         observed.slot = current.presetNumber;
-        if (current.presetName) CFRelease (current.presetName);
+        require (current.presetName && observed.expectedName && CFEqual (current.presetName, observed.expectedName),
+                 "AU published a stale preset name");
+        CFRelease (current.presetName);
         require (AudioUnitGetParameter (au, softlotus::decay, global, 0, &observed.decay) == noErr,
                  "Cannot read Decay during the AU preset notification");
         ++observed.presets;
     };
-    for (auto id : { present, tail })
+    for (auto id : { present, info, tail })
         require (AudioUnitAddPropertyListener (unit, id, listener, &changes) == noErr, "Cannot add AU listener");
 
     // The host and editor both call RestorePreset. Start with the edited slot 2
     // from the state tests, and inspect the recalled sound inside the callback.
     const AUPreset preset { 0, CFSTR ("Soft Lotus") };
+    changes.expectedName = preset.presetName;
     require (AudioUnitSetProperty (unit, present, global, 0, &preset, sizeof (preset)) == noErr
              && changes.presets == 1, "Expected one AU preset notification");
     require (changes.slot == 0 && changes.decay == softlotus::factoryPresets[0].value (softlotus::decay),
@@ -104,13 +111,20 @@ static void checkNotifications (AudioUnit unit, CFPropertyListRef comparison, CF
         require (AudioUnitSetProperty (unit, present, global, 0, &missing, sizeof (missing)) != noErr
                  && changes.presets == 1, "AU accepted or notified an unsupported preset");
     }
-    require (restore (unit, truncated) != noErr && changes.presets == 1,
-             "Failed AU restore notified a preset change");
-    require (restore (unit, comparison) == noErr && changes.presets == 2
-             && changes.slot == 2 && changes.decay == 6.5f,
-             "AU did not notify the edited A/B slot after restoring ClassInfo");
-    require (restore (unit, comparison) == noErr && changes.presets == 2,
-             "AU repeated the preset notification for the same slot");
+    require (restore (unit, truncated) != noErr && changes.presets == 1 && changes.sessions == 0,
+             "Failed AU restore notified a change");
+    // The user reference has slot 2 underneath it. Restoring it from the
+    // same numbered factory slot must still publish a distinct identity.
+    const AUPreset factory { 2, CFSTR ("Endless Bloom") };
+    changes.expectedName = factory.presetName;
+    require (AudioUnitSetProperty (unit, present, global, 0, &factory, sizeof (factory)) == noErr
+             && changes.presets == 2 && changes.slot == 2, "AU did not restore factory slot 2");
+    changes.expectedName = CFSTR ("Bridge");
+    require (restore (unit, comparison) == noErr && changes.presets == 3 && changes.sessions == 1
+             && changes.slot == -1 && changes.decay == 6.5f,
+             "AU did not publish the user sound after restoring ClassInfo");
+    require (restore (unit, comparison) == noErr && changes.presets == 3 && changes.sessions == 2,
+             "AU repeated the preset notification for the same user sound");
     for (float mix : { 0.f, 100.f })
     {
         constexpr int outputMix = int (softlotus::parameterCount) + softlotus::effects::outputMix;
@@ -121,7 +135,7 @@ static void checkNotifications (AudioUnit unit, CFPropertyListRef comparison, CF
             CFRunLoopRunInMode (kCFRunLoopDefaultMode, .02, false);
         require (changes.seconds == seconds, "AU tail listener missed a Mix edit");
     }
-    for (auto id : { present, tail })
+    for (auto id : { present, info, tail })
         require (AudioUnitRemovePropertyListenerWithUserData (unit, id, listener, &changes) == noErr,
                  "Cannot remove AU listener");
 }
@@ -283,9 +297,10 @@ int main (int argc, char** argv)
     auto data = CFDataCreate (nullptr, &byte, 1);
     CFDictionarySetValue (broken, CFSTR (kAUPresetDataKey), data);
     require (restore (unit, broken) != noErr && std::abs (decay() - 2.f) < 1e-5f, "Invalid AU state applied");
-    require (restore (unit, saved) == noErr && std::abs (decay() - 6.5f) < 1e-5f, "AU round trip failed");
     const auto original = payload (saved);
-    const auto bytes = comparisonState ({ CFDataGetBytePtr (original), static_cast<size_t> (CFDataGetLength (original)) });
+    const std::span<const UInt8> xml (CFDataGetBytePtr (original), static_cast<size_t> (CFDataGetLength (original)));
+    require (restore (unit, saved) == noErr && std::abs (decay() - 6.5f) < 1e-5f, "AU round trip failed");
+    const auto bytes = comparisonState (xml);
     auto comparison = CFDataCreate (nullptr, bytes.data(), bytes.size());
     auto session = CFDictionaryCreateMutableCopy (nullptr, 0, saved);
     CFDictionarySetValue (session, CFSTR (kAUPresetDataKey), comparison);
@@ -294,8 +309,24 @@ int main (int argc, char** argv)
              "AU replaced the edited sound with the factory program");
     auto recalled = save();
     require (CFEqual (comparison, payload (recalled)), "AU lost the program, user references or A/B state");
+    const auto name = CFDictionaryGetValue (recalled, CFSTR (kAUPresetNameKey));
+    require (name && CFEqual (name, CFSTR ("Bridge")), "AU ClassInfo used a factory name for a user sound");
     setDecay (2.f);
     auto beforeFailure = save();
+    const auto initial = checkedSession (xml);
+    const auto legacy = legacySingleSound (initial.active, initial.session.slot);
+    auto binary = CFDataCreate (nullptr, legacy.data(), legacy.size());
+    CFDictionarySetValue (session, CFSTR (kAUPresetDataKey), binary);
+    require (restore (unit, session) != noErr, "AU accepted a binary SLP5 session");
+    auto afterBinary = save();
+    require (CFEqual (beforeFailure, afterBinary) && std::abs (decay() - 2.f) < 1e-5f,
+             "Rejected binary AU state changed the current sound or comparison");
+    CFRelease (afterBinary);
+    CFRelease (binary);
+    auto prefix = CFDataCreate (nullptr, bytes.data(), legacy.size());
+    CFDictionarySetValue (session, CFSTR (kAUPresetDataKey), prefix);
+    require (restore (unit, session) != noErr, "AU accepted incomplete XML at the minimal SLP5 size");
+    CFRelease (prefix);
     auto truncated = CFDataCreate (nullptr, bytes.data(), bytes.size() - 1);
     CFDictionarySetValue (session, CFSTR (kAUPresetDataKey), truncated);
     require (restore (unit, session) != noErr, "Truncated AU comparison accepted");

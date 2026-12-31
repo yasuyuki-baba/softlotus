@@ -8,7 +8,6 @@
 #include <barrier>
 #include <clocale>
 #include <cmath>
-#include <cstring>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -57,10 +56,25 @@ void checkDecimalInput (const clap_plugin_t* plugin)
     constexpr auto mix = fxID (softlotus::effects::outputMix);
     for (auto text : { "42.5 %", "42,5%", "4,25e1" })
         require (std::abs (parse (mix, text) - .425) < 1e-6, "CLAP lost a fractional percentage");
-    double original = 0;
-    require (params->get_value (plugin, mix, &original), "Cannot read Output Mix");
-    for (auto text : { "4,2.5", "4,,2", "nan", "42 s", "" })
-        require (parse (mix, text) == original, "Malformed input changed Output Mix");
+    for (auto text : { "4,2.5", "4,,2", "nan", "42 s", "", " " })
+    {
+        double result = .375;
+        require (!params->text_to_value (plugin, mix, text, &result) && result == .375,
+                 "CLAP accepted malformed numeric input or changed the destination");
+    }
+    for (int i = 0; i < softlotus::effects::fxParameterCount; ++i)
+    {
+        const auto& fx = softlotus::effects::fxSpecs[i];
+        if (fx.step != .1f) continue;
+        const auto id = static_cast<clap_id> (softlotus::parameterCount) + i;
+        const double value = parse (id, "3.4");
+        require (params->value_to_text (plugin, id, value, display, sizeof (display)),
+                 "CLAP could not format a tenths control");
+        const std::string_view text (display);
+        require ((text.starts_with ("3.4 ") || text.starts_with ("3,4 ")) && text.substr (4) == fx.unit
+                     && std::abs (parse (id, display) - value) < 1e-6,
+                 "CLAP lost the single decimal place or unit on a tenths control");
+    }
     constexpr auto sync = fxID (softlotus::effects::delaySync);
     constexpr auto note = fxID (softlotus::effects::delayRightNote);
     require (parse (sync, "ON") == 1. && parse (sync, " off ") == 0., "CLAP lost toggle labels");
@@ -72,54 +86,6 @@ void checkDecimalInput (const clap_plugin_t* plugin)
             require (!params->text_to_value (plugin, id, text, &result) && result == .375,
                      "CLAP silently mapped an unknown label to a value");
         }
-}
-
-// The comparison fixture contains two user references, followed by the A/B record.
-void checkSessionRecords (const clap_plugin_t* plugin, const CLAPState& original, const CLAPState& comparison)
-{
-    constexpr auto sound = sizeof (softlotus::SoundValues);
-    constexpr auto name = sizeof (softlotus::UserPreset::name);
-    constexpr auto mask = sound + 3 * sizeof (int32_t);
-    constexpr auto active = mask + sizeof (int32_t);
-    constexpr auto alternate = active + name + sound;
-    constexpr auto pair = alternate + name + sound;
-    constexpr uint32_t factoryTag = 0x534c4631;
-    CLAPState saved;
-    const auto reject = [&] (CLAPState& broken) {
-        require (!broken.load (plugin) && saved.save (plugin) && saved.bytes == original.bytes,
-                 "Malformed session record accepted or changed the current sound");
-    };
-    const auto corrupt = [&] (size_t offset, auto value) {
-        auto broken = comparison;
-        std::memcpy (broken.bytes.data() + offset, &value, sizeof (value));
-        reject (broken);
-    };
-    corrupt (sound, factoryTag); // Internal recalls cannot carry user or A/B records.
-    corrupt (mask, int32_t { 4 });
-    corrupt (pair + sizeof (int32_t), int32_t { 2 }); // Invalid active side.
-    corrupt (pair + 2 * sizeof (int32_t), int32_t { -1 });
-    for (auto ref : { active, alternate })
-    {
-        corrupt (ref + name - 1, 'x'); // Missing final NUL.
-        corrupt (ref + name, std::numeric_limits<double>::quiet_NaN());
-    }
-    auto orphan = comparison;
-    orphan.bytes.resize (pair);
-    reject (orphan);
-
-    // Recalling a factory preset replaces the active reference only. Keep
-    // the edited opposite sound, its reference and the B-side selection.
-    auto factory = original;
-    std::memcpy (factory.bytes.data() + sound, &factoryTag, sizeof (factoryTag));
-    auto expected = comparison;
-    std::copy (original.bytes.begin(), original.bytes.end(), expected.bytes.begin());
-    expected.bytes.erase (expected.bytes.begin() + active, expected.bytes.begin() + alternate);
-    constexpr int32_t alternateOnly = 2;
-    std::memcpy (expected.bytes.data() + mask, &alternateOnly, sizeof (alternateOnly));
-    auto both = comparison;
-    require (both.load (plugin) && factory.load (plugin) && saved.save (plugin) && saved.bytes == expected.bytes
-             && expected.load (plugin) && saved.save (plugin) && saved.bytes == expected.bytes,
-             "Factory recall lost the alternate user sound or restored the active reference");
 }
 
 void checkState (const clap_plugin_t* plugin)
@@ -167,58 +133,48 @@ void checkState (const clap_plugin_t* plugin)
     comparison.bytes = comparisonState (edited.bytes);
     require (comparison.load (plugin) && roundTrip.save (plugin) && roundTrip.bytes == comparison.bytes,
              "CLAP lost the slot, user references or A/B settings");
+    const auto initialSound = checkedSession (original.bytes);
+    CLAPState binary { legacySingleSound (initialSound.active, initialSound.session.slot) };
+    require (!binary.load (plugin) && roundTrip.save (plugin) && roundTrip.bytes == comparison.bytes,
+             "CLAP accepted a binary session or changed the edited A/B sounds");
     // Reject invalid values on either side before applying any of the edited sound.
     require (original.load (plugin), "CLAP original state restore failed");
-    const auto rejectValue = [&] (clap_id id, double invalid) {
-        for (bool active : { true, false })
+    const auto rejectValue = [&] (int id, std::string_view invalid) {
+        const auto key = "<" + std::string (softlotus::parameterKey (id)) + ">";
+        for (const auto side : { "<A ", "<B " })
         {
-            auto broken = comparison;
-            const auto start = active ? 0 : broken.bytes.size() - sizeof (softlotus::SoundValues);
-            std::memcpy (broken.bytes.data() + start + id * sizeof (double), &invalid, sizeof (invalid));
-            require (!broken.load (plugin), active ? "Invalid active sound accepted" : "Invalid alternate sound accepted");
+            std::string xml (comparison.bytes.begin(), comparison.bytes.end());
+            const auto current = xml.find ("<Current ", xml.find (side));
+            const auto tag = xml.find (key, current);
+            require (tag < xml.find ("</Current>", current), "Missing current parameter in XML fixture");
+            const auto start = tag + key.size();
+            xml.replace (start, xml.find ('<', start) - start, invalid);
+            CLAPState broken;
+            broken.bytes.assign (xml.begin(), xml.end());
+            require (!broken.load (plugin), "Invalid active or alternate sound accepted");
             require (roundTrip.save (plugin) && roundTrip.bytes == original.bytes, "Failed CLAP restore changed state");
         }
     };
-    rejectValue (softlotus::decay, 41.);
-    rejectValue (fxID (softlotus::effects::compOn), .5);
-    rejectValue (fxID (softlotus::effects::shimmer), std::numeric_limits<double>::quiet_NaN());
-    rejectValue (fxID (softlotus::effects::delayRightNote), 10.5);
-    checkSessionRecords (plugin, original, comparison);
-    // Recover manual times on both sides and both embedded references.
-    for (int32_t oldSlot : { 3, 4, 5, 6, 7, 8 })
+    rejectValue (softlotus::decay, "41");
+    rejectValue (fxID (softlotus::effects::compOn), "0.5");
+    rejectValue (fxID (softlotus::effects::shimmer), "NaN");
+    rejectValue (fxID (softlotus::effects::delayRightNote), "10.5");
+    // Reject XML cut to the old binary size (352 bytes) or just one byte short.
+    for (const auto length : { binary.bytes.size(), comparison.bytes.size() - 1 })
     {
-        auto legacy = comparison;
-        auto expected = comparison;
-        const auto setSlots = [] (auto& bytes, int32_t tag, int32_t active, int32_t other) {
-            constexpr auto size = sizeof (softlotus::SoundValues);
-            std::memcpy (bytes.data() + size, &tag, sizeof (tag));
-            std::memcpy (bytes.data() + size + sizeof (tag), &active, sizeof (active));
-            std::memcpy (bytes.data() + bytes.size() - size - sizeof (other), &other, sizeof (other));
-        };
-        const bool sixPrograms = oldSlot == 3;
-        setSlots (legacy.bytes, sixPrograms ? 0x534c5034 : 0x534c5033, oldSlot, sixPrograms ? 5 : 8);
-        setSlots (expected.bytes, 0x534c5035, sixPrograms ? 3 : oldSlot == 5 ? 4 : oldSlot == 8 ? 5 : 0, 5);
-        constexpr auto size = sizeof (softlotus::SoundValues);
-        constexpr auto name = sizeof (softlotus::UserPreset::name);
-        constexpr std::array<double, 3> defaults { 0, 9, 10 };
-        for (auto end : { expected.bytes.size(), 3 * size + 16 + 2 * name, 2 * size + 16 + name, size })
-        {
-            const auto start = end - sizeof (defaults);
-            legacy.bytes.erase (legacy.bytes.begin() + start, legacy.bytes.begin() + end);
-            std::memcpy (expected.bytes.data() + start, defaults.data(), sizeof (defaults));
-        }
-        require (legacy.load (plugin) && roundTrip.save (plugin) && roundTrip.bytes == expected.bytes,
-                 "Legacy A/B slot migration changed saved sounds");
+        auto truncated = comparison;
+        truncated.bytes.resize (length);
+        require (!truncated.load (plugin) && roundTrip.save (plugin) && roundTrip.bytes == original.bytes,
+                 "Truncated comparison changed the CLAP state");
     }
-    auto obsolete = original;
-    const uint32_t previousTag = 0x534c5032;
-    std::memcpy (obsolete.bytes.data() + sizeof (softlotus::SoundValues), &previousTag, sizeof (previousTag));
-    require (!obsolete.load (plugin), "Accepted retired session tag");
-    auto truncated = comparison;
-    truncated.bytes.pop_back();
-    require (original.load (plugin) && !truncated.load (plugin) && roundTrip.save (plugin)
-             && roundTrip.bytes == original.bytes && comparison.load (plugin),
-             "Truncated comparison changed the CLAP state");
+    // An oversized host stream need not be consumed to the end before rejection.
+    auto oversized = comparison;
+    constexpr auto limit = softlotus::state::maxSessionBytes;
+    oversized.bytes.resize (2 * limit, ' ');
+    require (!oversized.load (plugin) && oversized.position <= limit + 1
+             && roundTrip.save (plugin) && roundTrip.bytes == original.bytes,
+             "Oversized CLAP stream was read past the limit or changed the current session");
+    require (comparison.load (plugin), "Could not restore a valid comparison after a truncated read");
     for (const int change : { -1, 1, 4 })
     {
         auto broken = original;
@@ -238,13 +194,12 @@ void checkLocalTail (const clap_plugin_t* plugin)
     using namespace softlotus::effects;
     CLAPState state;
     require (state.save (plugin), "Cannot capture delay test state");
-    const auto set = [&] (clap_id id, double value) {
-        std::memcpy (state.bytes.data() + id * sizeof (double), &value, sizeof (value));
-    };
-    for (auto id : { compOn, eqOn, reverbOn, symOn }) set (fxID (id), 0);
-    set (softlotus::feedback, 0);
-    set (fxID (delayMix), 100);
-    set (fxID (delayLevel), 0);
+    auto sound = checkedSession (state.bytes);
+    for (auto id : { compOn, eqOn, reverbOn, symOn }) sound.active[fxID (id)] = 0;
+    sound.active[softlotus::feedback] = 0;
+    sound.active[fxID (delayMix)] = 100;
+    sound.active[fxID (delayLevel)] = 0;
+    state.bytes = sessionBytes (sound);
     require (state.load (plugin), "Cannot isolate the synced delay");
 
     static constexpr int frames = 256;
@@ -425,16 +380,17 @@ void checkLocalTail (const clap_plugin_t* plugin)
     // At either tempo the third buffer contains the fading tap. With
     // Symphonic downstream, start the fade two buffers earlier so the
     // voices emerge in the seventh buffer, after the delay has faded out.
-    const auto delayOnly = state;
+    const auto delayOnly = sound;
     const auto checkFade = [&] (FXParameter target, bool retime, bool modulated) {
-        state = delayOnly;
+        sound = delayOnly;
         if (modulated)
         {
-            set (fxID (symOn), 1);
-            set (fxID (symMix), 100);
-            set (fxID (symDepth), 0);
-            set (fxID (symLevel), 0);
+            sound.active[fxID (symOn)] = 1;
+            sound.active[fxID (symMix)] = 100;
+            sound.active[fxID (symDepth)] = 0;
+            sound.active[fxID (symLevel)] = 0;
         }
+        state.bytes = sessionBytes (sound);
         require (state.load (plugin), "Cannot reset the delay test state");
         plugin->reset (plugin);
         transport.tempo = retime ? 60. : 120.;
@@ -499,8 +455,9 @@ void checkLocalTail (const clap_plugin_t* plugin)
     }
 
     // Restore between two host points, after this block took its snapshot.
-    set (softlotus::decay, 5.);
-    set (mix.param_id, 37.);
+    sound.active[softlotus::decay] = 5.;
+    sound.active[mix.param_id] = 37.;
+    state.bytes = sessionBytes (sound);
     const auto* params = static_cast<const clap_plugin_params_t*> (plugin->get_extension (plugin, CLAP_EXT_PARAMS));
     require (params, "CLAP parameter extension unavailable");
     for (bool flush : { false, true })
@@ -538,14 +495,12 @@ void checkConcurrentState (const clap_plugin_t* plugin, clap_process_t block, co
     using namespace softlotus::effects;
     const auto* params = static_cast<const clap_plugin_params_t*> (plugin->get_extension (plugin, CLAP_EXT_PARAMS));
     CLAPState initial, saved;
-    require (params && initial.save (plugin) && initial.bytes.size() >= sizeof (softlotus::SoundValues),
-             "Cannot capture the initial CLAP sound");
+    require (params && initial.save (plugin), "Cannot capture the initial CLAP sound");
     const auto automated = [&] (double amount) {
-        auto expected = initial.bytes;
-        const double mix = 100. - amount;
-        std::memcpy (expected.data() + fxID (shimmer) * sizeof (double), &amount, sizeof (amount));
-        std::memcpy (expected.data() + fxID (outputMix) * sizeof (double), &mix, sizeof (mix));
-        return expected;
+        auto expected = checkedSession (initial.bytes);
+        expected.active[fxID (shimmer)] = amount;
+        expected.active[fxID (outputMix)] = 100. - amount;
+        return sessionBytes (expected);
     };
     const auto low = automated (25.), high = automated (75.);
     constexpr int rounds = 32;
@@ -778,6 +733,7 @@ int main (int argc, char** argv)
             if (std::setlocale (LC_NUMERIC, "de_DE.UTF-8"))
             {
                 checkDecimalInput (plugin);
+                checkState (plugin);
                 std::setlocale (LC_NUMERIC, originalLocale.c_str());
             }
             checkState (plugin);

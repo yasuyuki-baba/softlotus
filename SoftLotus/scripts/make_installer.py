@@ -24,11 +24,11 @@ def distribution(version):
     check = ET.SubElement(root, "volume-check")
     ET.SubElement(ET.SubElement(check, "allowed-os-versions"), "os-version", min="12.0")
     outline = ET.SubElement(root, "choices-outline")
-    for ext, folder in FORMATS.items():
+    titles = {"component": "Audio Unit", "vst3": "VST® 3", "clap": "CLAP"}
+    for ext in FORMATS:
         ident = f"io.github.yasuyuki-baba.pkg.SoftLotus.{ext}"
         ET.SubElement(outline, "line", choice=ext)
-        choice = ET.SubElement(root, "choice", id=ext, title="Audio Unit" if ext == "component" else folder,
-                               start_selected="true")
+        choice = ET.SubElement(root, "choice", id=ext, title=titles[ext], start_selected="true")
         ET.SubElement(choice, "pkg-ref", id=ident)
         ET.SubElement(root, "pkg-ref", id=ident, version=version).text = f"{ext}.pkg"
     return ET.ElementTree(root)
@@ -123,7 +123,7 @@ def windows_zip(stage, payload):
     archive = stage / "soft-lotus-reverb-Windows.zip"
     with ZipFile(archive, "w") as out:
         out.write(setup, setup.name)
-        for item in [payload / "INSTALL.md", *payload.glob("Factory/*.xml"), *payload.glob("licenses/*.txt")]:
+        for item in [payload / "INSTALL.md", *payload.glob("Factory/*.xml"), *payload.glob("licenses/*")]:
             out.write(item, item.relative_to(payload))
     with ZipFile(archive) as out:
         if out.testzip() is not None:

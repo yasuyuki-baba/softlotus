@@ -3,15 +3,25 @@
 import argparse
 import hashlib
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import plistlib
 import re
 import struct
 import subprocess
 import tarfile
 
+from embed_presets import factory_xml
+
 RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 PROJECT = RESOURCES.parents[1]
+VST_CREDIT = "VST is a registered trademark of Steinberg Media Technologies GmbH."
+DEPENDENCY_NOTICES_SHA256 = "31c0e67f3a7ae56b356efb12f648f856d8506260283c3d0f58dd35a0fd6def3d"
+
+
+def check_dependency_notices(data):
+    # Pin the entire reviewed file, including repeated grants. Ignore wrapping and line endings.
+    if hashlib.sha256(b" ".join(data.split())).hexdigest() != DEPENDENCY_NOTICES_SHA256:
+        raise ValueError("Review iPlug2-dependencies.txt against the pinned sources before updating its SHA-256")
 
 
 def packed_version(version):
@@ -63,19 +73,34 @@ def check_linux_binary(binary):
 
 
 def verify_archive(path, platform, presets, version, output, signed_payload=None):
-    font = (RESOURCES / "fonts/Roboto-Regular.ttf").read_bytes()
-    font_license = RESOURCES / "fonts/LICENSE-Roboto.txt"
+    fonts = {f"{family}-Regular.ttf": (RESOURCES / f"fonts/{family}-Regular.ttf").read_bytes()
+             for family in ("Roboto", "MPLUS1p")}
+    font_licenses = [RESOURCES / f"fonts/LICENSE-{family}.txt" for family in ("Roboto", "MPLUS1p")]
     generated = output.parent / "SoftLotus/generated"
+
+    def check_mode(entry, expected):
+        # Windows file attributes do not encode POSIX access permissions.
+        if platform != "Windows" and entry.mode != expected:
+            raise ValueError(f"Unexpected archive permissions {entry.mode:04o}, expected {expected:04o}: {entry.name}")
+
     with tarfile.open(path, "r:gz") as archive:
         files = {}
+        directories = set()
         for entry in archive:
+            if entry.uid != 0 or entry.gid != 0 or entry.uname or entry.gname:
+                raise ValueError(f"Unexpected archive owner or group: {entry.name}")
+            if entry.name in files or entry.name in directories:
+                raise ValueError(f"Duplicate archive entry: {entry.name}")
             if entry.isdir():
+                check_mode(entry, 0o755)
+                directories.add(entry.name)
                 continue
-            if not entry.isfile() or entry.name in files or not entry.size:
-                raise ValueError(f"Invalid, duplicate or empty file: {entry.name}")
+            if not entry.isfile() or not entry.size:
+                raise ValueError(f"Invalid or empty file: {entry.name}")
             files[entry.name] = entry
 
         checked = set()
+        binaries = set()
 
         def read(name):
             if name not in files:
@@ -88,12 +113,20 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
             data = read(name)
             if not data.strip() or data != source.read_bytes():
                 raise ValueError(f"File differs from source: {name}")
+            return data
 
-        def check_font(name):
-            if read(name) != font:
-                raise ValueError(f"Font differs from source: {name}")
+        def check_fonts(root):
+            prefix = f"{root}/ttf" if platform == "Linux" else root
+            notices = f"{root}/txt" if platform == "Linux" else root
+            if platform != "Windows":
+                for filename, font in fonts.items():
+                    if read(f"{prefix}/{filename}") != font:
+                        raise ValueError(f"Font differs from source: {prefix}/{filename}")
+            for notice in font_licenses:
+                check_copy(f"{notices}/{notice.name}", notice)
 
         def check_binary(name):
+            binaries.add(name)
             data = read(name)
             if data != ((signed_payload or output) / name).read_bytes():
                 raise ValueError(f"Binary differs from build: {name}")
@@ -102,23 +135,28 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
             if platform == "Linux":
                 check_linux_binary(output / name)
             elif platform == "Windows":
-                # main.rc embeds Roboto and a VS_FIXEDFILEINFO with matching file and product versions.
-                if font not in data:
+                # main.rc embeds both fonts and a VS_FIXEDFILEINFO with matching file and product versions.
+                if any(font not in data for font in fonts.values()):
                     raise ValueError(f"Missing or different embedded font: {name}")
                 major, minor, patch = map(int, version.split("."))
                 ms, ls = (major << 16) | minor, patch << 16
                 if struct.pack("<6I", 0xFEEF04BD, 0x10000, ms, ls, ms, ls) not in data:
                     raise ValueError(f"Expected Windows file and product version {version}: {name}")
 
-        check_copy("INSTALL.md", PROJECT / "docs/INSTALL.md")
+        guide = check_copy("INSTALL.md", PROJECT / "docs/INSTALL.md")
+        check_copy("licenses/vst-compatible.png", PROJECT / "docs/licenses/vst-compatible.png")
         check_copy("licenses/GPL-3.0.txt", PROJECT / "LICENSE")
-        check_copy("licenses/LICENSE-Roboto.txt", font_license)
-        check_copy("licenses/iPlug2-dependencies.txt", RESOURCES / "iPlug2-dependencies.txt")
+        for notice in font_licenses:
+            check_copy(f"licenses/{notice.name}", notice)
+        notices = check_copy("licenses/iPlug2-dependencies.txt", RESOURCES / "iPlug2-dependencies.txt")
+        check_dependency_notices(notices)
         for notice in ("iPlug2", "VST3", "CLAP", "CLAP-helpers", "SoftLotus"):
             check_copy(f"licenses/{notice}.txt", generated / f"{notice}.txt")
         grant = read("licenses/SoftLotus.txt")
         if b"GPL-3.0-or-later" not in grant or f"--branch v{version} ".encode() not in grant:
             raise ValueError("Missing license grant or matching source reference")
+        if any(VST_CREDIT.encode() not in data or "VST®".encode() not in data for data in (guide, grant)):
+            raise ValueError("Missing VST trademark notice")
         if platform == "macOS":
             check_copy("licenses/MetalNanoVG.txt", generated / "MetalNanoVG.txt")
 
@@ -126,8 +164,8 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
         if not expected or expected.keys() != {n for n in files if n.startswith("Factory/")}:
             raise ValueError("Factory preset list differs from source")
         for name, source in expected.items():
-            if read(name) != source.read_bytes():
-                raise ValueError(f"Preset differs from source: {name}")
+            if read(name) != factory_xml(source, version):
+                raise ValueError(f"Preset differs from version {version} of the source: {name}")
 
         if platform == "macOS":
             for ext in ("vst3", "clap", "component"):
@@ -145,8 +183,7 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
                             or info.get("AudioUnit Version") != f"0x{encoded:08x}"):
                         raise ValueError(f"Expected Audio Unit version {version}")
                 check_binary(f"{contents}/MacOS/SoftLotus")
-                check_font(f"{contents}/Resources/Roboto-Regular.ttf")
-                check_copy(f"{contents}/Resources/LICENSE-Roboto.txt", font_license)
+                check_fonts(f"{contents}/Resources")
                 # Signing and bundle metadata vary by generator.
                 checked.add(f"{contents}/PkgInfo")
                 signature = f"{contents}/_CodeSignature/CodeResources"
@@ -158,20 +195,22 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
             check_binary("SoftLotus.clap")
             suffix = "linux/SoftLotus.so" if platform == "Linux" else "win/SoftLotus.vst3"
             check_binary(f"SoftLotus.vst3/Contents/x86_64-{suffix}")
-            if platform == "Linux":
-                for root in ("SoftLotus.clap.resources", "SoftLotus.vst3/Contents/Resources"):
-                    check_font(f"{root}/ttf/Roboto-Regular.ttf")
-                    check_copy(f"{root}/txt/LICENSE-Roboto.txt", font_license)
-            else:
-                # Windows embeds the font in the binaries.
-                for root in ("SoftLotus.clap.resources", "SoftLotus.vst3/Contents/Resources"):
-                    check_copy(f"{root}/LICENSE-Roboto.txt", font_license)
+            for root in ("SoftLotus.clap.resources", "SoftLotus.vst3/Contents/Resources"):
+                check_fonts(root)
+            if platform == "Windows":
                 checked.update(("SoftLotus.vst3/PlugIn.ico", "SoftLotus.vst3/desktop.ini"))
 
         # Bundle folders are copied recursively, including leftovers from earlier builds.
         unexpected = files.keys() - checked
         if unexpected:
             raise ValueError(f"Unexpected release files: {sorted(unexpected)}")
+        # Tar uses POSIX names even on Windows. Parent entries are optional.
+        parents = {str(parent) for name in files for parent in PurePosixPath(name).parents}
+        unexpected = directories - parents
+        if unexpected:
+            raise ValueError(f"Unexpected release directories: {sorted(unexpected)}")
+        for name, entry in files.items():
+            check_mode(entry, 0o755 if name in binaries else 0o644)
 
     write_checksum(path)
 

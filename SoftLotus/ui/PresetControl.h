@@ -102,7 +102,13 @@ public:
         const int action = selection->GetChosenItem()->GetTag();
         handle ([&] {
             auto& p = plugin();
-            if (action >= firstUser)
+            if (action >= firstUser + static_cast<int> (users.size()))
+            {
+                const auto& issue = issues.at (action - firstUser - users.size());
+                const auto message = issue.file + "\n\n" + issue.reason;
+                GetUI()->ShowMessageBox (message.c_str(), "Preset file issue", iplug::igraphics::kMB_OK);
+            }
+            else if (action >= firstUser)
                 p.recallUserFromUI (users.at (action - firstUser));
             else if (action >= firstFactory)
                 p.recallFactoryFromUI (action - firstFactory);
@@ -162,6 +168,7 @@ private:
     bool lastChanged = false;
     Menu menu;
     std::vector<softlotus::UserPreset> users;
+    std::vector<softlotus::PresetIssue> issues;
     SoftLotus::Selection menuTarget;
     std::optional<PendingName> naming;
 
@@ -187,7 +194,8 @@ private:
         menuTarget = p.sessionSnapshot().selection();
         menu.Clear();
         users.clear();
-        handle ([&] { users = softlotus::presets::userLibrary().list(); });
+        issues = p.factoryIssues;
+        handle ([&] { users = softlotus::presets::userLibrary().list (&issues); });
         auto* factory = new Menu();
         menu.AddItem ("Factory", factory);
         for (int i = 0; i < p.NPresets(); ++i)
@@ -204,6 +212,15 @@ private:
         menu.AddItem (new Menu::Item ("Save", 0, save))->SetEnabled (stored);
         menu.AddItem (new Menu::Item ("Rename...", 0, renamePreset))->SetEnabled (stored);
         menu.AddItem (new Menu::Item ("Delete...", 0, removePreset))->SetEnabled (stored);
+        if (!issues.empty())
+        {
+            auto* files = new Menu();
+            menu.AddSeparator();
+            menu.AddItem ("File issues", files);
+            int tag = firstUser + static_cast<int> (users.size());
+            for (const auto& issue : issues)
+                files->AddItem (new Menu::Item (issue.file.c_str(), 0, tag++));
+        }
         // Keep the preset list in the same place with and without Undo.
         const auto anchor = presetButton()->GetRECT().Union (undoButton->GetRECT());
         GetUI()->CreatePopupMenu (*this, menu, anchor);

@@ -1,4 +1,5 @@
 #include "../PresetLibrary.h"
+#include "SoftLotusVersion.h"
 #include <iostream>
 
 namespace
@@ -8,11 +9,105 @@ void require (bool condition, const char* message)
     if (!condition) throw std::runtime_error (message);
 }
 
-template<class Action> void rejected (Action action)
+template<class Action> void rejected (Action action, std::string_view diagnostic = {})
 {
     try { action(); }
-    catch (const std::exception&) { return; }
+    catch (const std::exception& e)
+    {
+        if (std::string_view (e.what()).find (diagnostic) == std::string_view::npos) throw;
+        return;
+    }
     throw std::runtime_error ("Invalid preset operation succeeded");
+}
+
+void testRejectedVersions (const std::filesystem::path& root)
+{
+    using namespace softlotus;
+    static_assert (presets::presetVersion == "1");
+    const auto factory = root / "Factory" / "Soft Lotus.xml";
+    const auto user = root / "User" / factory.filename();
+    const presets::Library library (root / "User");
+    auto preset = presets::parseXML (factoryXML.front());
+    preset.values[decay] = 5.6;
+    const auto current = presets::serializeXML (preset);
+    require (current.find (" pluginVersion=\"" PLUG_VERSION_STR "\"") != current.npos,
+             "User file is missing the plug-in version");
+    const auto rejectFile = [&] (const std::string& xml) {
+        rejected ([&] { presets::parseXML (xml); });
+        presets::writeFile (factory, xml, true);
+        presets::writeFile (user, xml, false);
+        std::vector<PresetIssue> issues;
+        const auto bank = presets::loadFactory (root, &issues);
+        require (issues.size() == 1 && issues.front().file == "Factory/Soft Lotus.xml"
+                 && bank[0].settings == factoryPresets[0].settings && bank[0].fx == factoryPresets[0].fx,
+                 "Unsupported factory format did not report a fallback");
+        issues.clear();
+        require (library.list (&issues).empty() && issues.size() == 1 && issues.front().file == "User/Soft Lotus.xml",
+                 "Unsupported user format was not reported");
+        rejected ([&] { library.save (preset, preset); });
+        require (presets::readXML (user) == xml && presets::readXML (factory) == xml,
+                 "Unsupported XML was overwritten");
+        std::filesystem::remove (user);
+    };
+    constexpr std::string_view format = "version=\"1\"";
+    for (const auto version : { "version=\"2\"", "version=\"3\"" })
+    {
+        // Supply all keys so only the format version makes the file invalid.
+        auto xml = current;
+        rejectFile (xml.replace (xml.find (format), format.size(), version));
+    }
+    // A pre-release file also used version 1, but ended after the first 39 keys.
+    auto incomplete = presets::factoryRevision (current);
+    incomplete.erase (incomplete.find ("<shimmer>"));
+    rejectFile (incomplete + "</SoftLotus>\n");
+    presets::writeFile (factory, factoryXML.front(), true);
+}
+
+void testPresetText (const std::filesystem::path& file)
+{
+    using namespace softlotus;
+    std::string xml (factoryXML.front());
+    const auto original = presets::parseXML (xml);
+    // Interrupt an external save at every byte before the closing tag is complete.
+    for (size_t length = 0; length <= xml.rfind ('>'); ++length)
+        rejected ([&] { presets::parseXML (std::string_view (xml).substr (0, length)); });
+
+    const auto named = [&] (std::string_view name) {
+        return std::string (xml).replace (xml.find ("Soft Lotus"), 10, name);
+    };
+    auto preset = original;
+    for (const auto text : { "\x80", "\xc0\xaf", "\xe0\x80\x80", "\xed\xa0\x80", "\xed\xbf\xbf",
+                             "\xef\xbf\xbe", "\xef\xbf\xbf", "\xf0\x80\x80\x80", "\xf4\x90\x80\x80",
+                             "\xf0\x9f\x8c", "\xe8X\xae", "\x01" })
+    {
+        rejected ([&] { preset.setName (text); });
+        rejected ([&] { presets::parseXML (named (text)); });
+        require (preset == original, "Invalid rename changed the previous preset");
+    }
+    for (const auto entity : { "&#xD800;", "&#xDC00;", "&#xFFFF;", "&#x110000;", "&#65bad;", "&#4294967361;" })
+        rejected ([&] { presets::parseXML (named (entity)); });
+    rejected ([&] { presets::parseXML (xml + '\0'); });
+    preset.setName ("\xe8\x93\xae & \xf0\x9f\xaa\xb7");
+    require (presets::parseXML (named ("&#34030; &amp; &#x1FAB7;")) == preset
+             && presets::parseXML (presets::serializeXML (preset)) == preset, "UTF-8 preset name changed");
+    const auto atLimit = std::string (44, 'a') + "\xf0\x9f\x8c\xb8";
+    preset.setName (atLimit);
+    rejected ([&] { preset.setName (atLimit + "x"); });
+    require (presets::parseXML (named (atLimit)) == preset, "48-byte preset name changed");
+
+    auto full = xml;
+    full.resize (presets::xmlByteLimit, ' ');
+    presets::writeFile (file, full, false);
+    require (presets::read (file) == original, "XML byte limit rejected a valid file");
+    presets::writeFile (file, full + ' ', true);
+    rejected ([&] { presets::read (file); }, "8192-byte");
+    rejected ([&] { presets::parseXML (full + ' '); }, "8192-byte");
+    const auto count = std::count (xml.begin(), xml.end(), '<');
+    for (int i = static_cast<int> (count); i < 150; ++i)
+        xml.insert (xml.find ("<decay>"), "<extra/>");
+    require (presets::parseXML (xml) == original, "XML markup limit rejected a valid file");
+    xml.insert (xml.find ("<decay>"), "<extra/>");
+    rejected ([&] { presets::parseXML (xml); }, "150 '<'");
 }
 }
 
@@ -32,6 +127,8 @@ int main()
             std::ifstream in (file, std::ios::binary);
             const std::string xml (std::istreambuf_iterator<char> (in), {});
             require (xml == factoryXML[i], "Extracted XML differs from embedded file");
+            require (xml.find (" pluginVersion=\"" PLUG_VERSION_STR "\"") != xml.npos,
+                     "Factory file is missing the plug-in version");
             const auto disk = presets::read (file);
             for (int id = 0; id < static_cast<int> (disk.values.size()); ++id)
                 require (installed[i].value (id) == factoryPresets[i].value (id)
@@ -39,51 +136,49 @@ int main()
                          "XML does not match the built-in program");
         }
         const auto first = root / "Factory" / "Soft Lotus.xml";
-        // Upgrade unedited previous factory files and preserve their user copies.
-        for (const auto& revision : previousFactoryXML)
+        testPresetText (root / "limits.xml");
+        // Existing factory copies may predate the stamp or carry a different
+        // release version. Both can upgrade if the source is unchanged.
+        const auto stamped = [] (std::string xml) {
+            xml.insert (xml.find (" name=\""), " pluginVersion=\"0.1.2\"");
+            return xml;
+        };
+        const auto source = presets::factoryRevision (factoryXML.front());
+        require (source.find ("pluginVersion=") == source.npos
+                 && presets::parseXML (source) == presets::read (first),
+                 "An unstamped preset must still load with identical settings");
+        auto windows = stamped (source);
+        for (size_t pos = 0; (pos = windows.find ('\n', pos)) != windows.npos; pos += 2)
+            windows.insert (pos, 1, '\r');
+        for (const auto& xml : { source, stamped (source), windows })
         {
-            const auto slot = revision.slot;
-            const auto file = root / "Factory" / (std::string (factoryPresets[slot].name) + ".xml");
-            std::string old (revision.xml);
-            std::erase (old, '\r');
-            const auto user = root / "User" / file.filename();
-            presets::writeFile (user, old, false);
-            require (presets::parseXML (old).values[int (parameterCount) + effects::delaySync] == 0,
-                     "Legacy XML must use manual delay times");
-            auto windows = old;
-            for (size_t pos = 0; (pos = windows.find ('\n', pos)) != std::string::npos; pos += 2)
-                if (!pos || windows[pos - 1] != '\r') windows.insert (pos, 1, '\r');
-            presets::writeFile (file, windows, true);
-            const auto upgraded = presets::loadFactory (root);
-            require (upgraded[slot].fx == factoryPresets[slot].fx && upgraded[slot].settings == factoryPresets[slot].settings
-                     && presets::readXML (file) == factoryXML[slot],
-                     "Previous factory revision was not updated");
-            require (presets::readXML (user) == old, "Factory upgrade changed a user preset");
-            fs::remove (user);
+            presets::writeFile (first, xml, true);
+            presets::loadFactory (root);
+            require (presets::readXML (first) == factoryXML.front(), "Factory build stamp not refreshed");
         }
-        // Simulate a future bank with one extra parameter and a nonzero default.
+        auto editedRelease = stamped (source);
+        editedRelease.insert (editedRelease.find ("<decay>"), "<note>local edit</note>");
+        presets::writeFile (first, editedRelease, true);
+        presets::loadFactory (root);
+        require (presets::readXML (first) == editedRelease, "Version update overwrote a local edit");
+        testRejectedVersions (root);
         std::string xml (factoryXML.front());
         wdl_xml_parser parser (xml.data(), static_cast<int> (xml.size()));
         require (!parser.parse() && parser.element_root, "Cannot parse factory fixture");
-        std::array<double, 44> extended {};
-        extended.back() = .75;
-        presets::decodeValues (*parser.element_root, extended);
-        require (extended.back() == .75 && extended[decay] == 3.4, "Legacy defaults or values lost");
+        require (presets::readValues (*parser.element_root) == presets::parseXML (xml).values,
+                 "Preset settings differ from their XML values");
         const auto malformed = root / "invalid.xml";
         const auto bad = [&] (std::string text) {
             std::ofstream (malformed) << text;
             rejected ([&] { presets::read (malformed); });
         };
         const auto tag = xml.find ("<decay>");
-        auto legacy = xml;
-        legacy.insert (tag, "<vocalMode>1</vocalMode><chorusMode>1</chorusMode><chorusAMD>50</chorusAMD>");
-        require (presets::parseXML (legacy) == presets::parseXML (xml), "Retired type changed preset values");
         constexpr auto extras = "<note>text</note><note/><metadata><decay>99</decay></metadata>";
         const auto withExtras = [extras] (std::string text) {
             text.insert (text.find ("<decay>"), extras);
             return text;
         };
-        require (presets::parseXML (withExtras (legacy)) == presets::parseXML (xml),
+        require (presets::parseXML (withExtras (xml)) == presets::parseXML (xml),
                  "Unknown fields changed preset values");
         auto annotatedXML = xml;
         for (int i = 0; i < 4; ++i) annotatedXML = withExtras (annotatedXML);
@@ -97,8 +192,10 @@ int main()
         bad (missingKey);
         bad (missingKey.insert (tag, extras));
         bad (missingKey.insert (tag, "<feedback>12</feedback>"));
-        bad (std::string (xml).replace (xml.find ("version=\"3\""), 11, "version=\"9\""));
-        bad (std::string (xml).replace (xml.find ("9</delayLeftNote>"), 1, "9.5"));
+        auto current = presets::serializeXML (presets::parseXML (xml));
+        bad (std::string (current).replace (current.find ("version=\"1\""), 11, "version=\"9\""));
+        const auto leftNote = current.find ("<delayLeftNote>") + std::string_view ("<delayLeftNote>").size();
+        bad (current.replace (leftNote, current.find ('<', leftNote) - leftNote, "9.5"));
         auto custom = presets::read (first);
         custom.values[decay] = 7.2;
         presets::write (first, custom, true);
@@ -109,7 +206,10 @@ int main()
         std::ofstream (broken, std::ios::binary) << "broken";
         const auto missing = root / "Factory" / "Velvet Haze.xml";
         fs::remove (missing);
-        const auto reload = presets::loadFactory (root);
+        std::vector<PresetIssue> issues;
+        const auto reload = presets::loadFactory (root, &issues);
+        require (issues.size() == 1 && issues.front().file == "Factory/Lotus Choir.xml"
+                 && issues.front().reason.find ("built-in") != std::string::npos, "Factory fallback went unreported");
         require (reload[0].settings[decay] == 7.2f && presets::readXML (first) == local,
                  "Existing factory XML was ignored or replaced");
         require (reload[1].settings == factoryPresets[1].settings && fs::file_size (broken) == 6,
@@ -175,6 +275,18 @@ int main()
         rejected ([&] { library.load (edited); });
         presets::write (userFile, renamed, false);
         rejected ([&] { library.load (edited); }); // XML name no longer matches the file.
+        issues.clear();
+        require (library.list (&issues) == std::vector { renamed } && issues.size() == 1
+                 && issues.front().file == "User/Bloom & Drift.xml" && issues.front().reason.find ("Haze.xml") != std::string::npos,
+                 "User library did not explain the mismatched name");
+        const auto tooBig = root / "User" / "Large.xml";
+        presets::writeFile (tooBig, std::string (presets::xmlByteLimit + 1, ' '), false);
+        issues.clear();
+        require (library.list (&issues) == std::vector { renamed } && issues.size() == 2
+                 && std::any_of (issues.begin(), issues.end(), [] (const auto& issue) {
+                     return issue.file == "User/Large.xml" && issue.reason.find ("8192-byte") != std::string::npos;
+                 }), "User library lost a file diagnostic");
+        fs::remove (tooBig);
         fs::remove (userFile);
         require (!fs::exists (root / "User" / "Bloom & Drift.xml"), "Rename left the old file behind");
         std::ofstream (root / "User" / "Bad.xml") << "<SoftLotus version=\"1\" name=\"Bad\"></SoftLotus>";
@@ -182,6 +294,10 @@ int main()
         auto invalid = renamed;
         invalid.values[decay] = std::numeric_limits<double>::infinity();
         rejected ([&] { library.save (renamed, invalid); });
+        invalid = renamed;
+        invalid.name[0] = static_cast<char> (0xf0); // Incomplete four-byte character.
+        rejected ([&] { library.save (renamed, invalid); });
+        require (library.load (renamed) == renamed, "Invalid rename removed or damaged the original");
         auto lotus = renamed;
         lotus.setName ("\xE8\x93\xAE"); // U+84EE
         library.add (lotus);

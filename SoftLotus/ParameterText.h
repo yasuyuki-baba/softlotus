@@ -27,4 +27,18 @@ inline std::optional<double> parseParameterText (std::string_view text, std::str
         return std::nullopt;
     return value;
 }
+
+// VST3 supplies UTF-16. Numbers and the registered units are all ASCII.
+// Reject other code points before narrowing so they cannot become digits.
+inline std::optional<double> parseParameterText (std::u16string_view text, std::string_view unit)
+{
+    std::string ascii;
+    ascii.reserve (text.size());
+    for (char16_t c : text)
+    {
+        if (c > 0x7f) return std::nullopt;
+        ascii.push_back (static_cast<char> (c));
+    }
+    return parseParameterText (ascii, unit);
+}
 }

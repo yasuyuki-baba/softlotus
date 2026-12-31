@@ -1,6 +1,20 @@
 {
   "breaks": [
     {
+      "change_id": "xml-session-v1",
+      "policy": "breaking",
+      "reason": "The first release uses version 1 for both session and preset XML. Each parameter set requires all 43 keys.",
+      "migration": "No automatic migration from binary sessions, the experimental 39-key v1 presets, or v2 and v3 presets. Use the original development build for older projects. Unsupported files stay on disk. The plug-in leaves both sides unchanged when a host restore fails.",
+      "effective_version": "unreleased"
+    },
+    {
+      "change_id": "stereo-delay-tempo-sync",
+      "policy": "compatible",
+      "reason": "SLP5 sessions and version 3 XML add three Stereo Delay parameters at host IDs 40-42 (Sync, Left Note and Right Note). IDs 0-39 stay unchanged.",
+      "migration": "Restore each saved A/B side and user preset reference in SLP3 and SLP4 with Sync off. If B was not saved, its first selection uses A's saved user preset reference or the current factory preset, which may have Sync on. Version 1 and 2 XML presets also keep their millisecond times. Turn on Sync to use the host tempo.",
+      "effective_version": "unreleased"
+    },
+    {
       "change_id": "six-factory-programs",
       "policy": "breaking",
       "reason": "Retire Staccato Vibe, Sweet Swirl and Chords-Clouds. Warm Strings and Symphonic Hall become Velvet Haze and Crystal Rain at zero-based slots 4 and 5. Lotus Choir has a longer, slower tail.",
@@ -15,17 +29,10 @@
       "effective_version": "unreleased"
     },
     {
-      "change_id": "iplug2-plugin-identity-and-state",
-      "policy": "breaking",
-      "reason": "The iPlug2 VST3/AU uses a new plugin identity, parameter mapping and native parameter serialization. JUCE sessions, state chunks, presets and automation do not load into the new plugin.",
-      "migration": "Keep SoftLotus Reverb 0.1.x installed for existing sessions. In a copy of the session, add SoftLotus Reverb 0.2.x, transfer the 11 parameter values and recreate automation, then verify playback before removing the old instance.",
-      "effective_version": "0.2.0"
-    },
-    {
       "change_id": "simplified-signal-path",
       "policy": "breaking",
       "reason": "Retired global controls and the pitch, duck and delayed lift stages change the sound of existing presets. The 28 active parameters now have contiguous host IDs.",
-      "migration": "Render existing tracks with the earlier build to preserve their sound. Reassign old automation lanes to the new IDs. Saved 11- and 36-value states migrate on load. Adjust individual effect mixes and Symphonic in the new build.",
+      "migration": "Render existing tracks with the earlier build to preserve their sound. Reassign old automation lanes to the new IDs. Adjust individual effect mixes and Symphonic in the new build.",
       "effective_version": "unreleased"
     },
     {

@@ -1,9 +1,23 @@
 #pragma once
 
 #include "VST3TestHost.h"
+#include "ComparisonState.h"
 
 namespace
 {
+// The VST3 bypass word follows the session, outside its XML document.
+std::span<const unsigned char> vstSessionBytes (const MemoryStream& stream)
+{
+    require (stream.getSize() > static_cast<int32> (sizeof (int32)), "VST3 session is missing");
+    return { reinterpret_cast<const unsigned char*> (stream.getData()),
+             static_cast<size_t> (stream.getSize()) - sizeof (int32) };
+}
+
+bool sameState (const MemoryStream& a, const MemoryStream& b)
+{
+    return a.getSize() == b.getSize() && std::memcmp (a.getData(), b.getData(), a.getSize()) == 0;
+}
+
 void checkConcurrentSave (IComponent& component, IAudioProcessor& processor, IEditController& controller,
                           ProcessData block, ParamID programID, ParamID bypassID)
 {
@@ -30,10 +44,7 @@ void checkConcurrentSave (IComponent& component, IAudioProcessor& processor, IEd
         require (render (side) && component.getState (&reference[side]) == kResultOk
                  && controller.setParamNormalized (programID, slots[side]) == kResultOk,
                  "Cannot capture the two VST3 program states");
-    const auto same = [] (const MemoryStream& a, const MemoryStream& b) {
-        return a.getSize() == b.getSize() && std::memcmp (a.getData(), b.getData(), a.getSize()) == 0;
-    };
-    require (!same (reference[0], reference[1]), "VST3 program states were identical");
+    require (!sameState (reference[0], reference[1]), "VST3 program states were identical");
 
     // Start each render and save together, without ordering their completion.
     constexpr int rounds = 128;
@@ -55,11 +66,11 @@ void checkConcurrentSave (IComponent& component, IAudioProcessor& processor, IEd
         {
             MemoryStream saved;
             coherent &= component.getState (&saved) == kResultOk
-                     && (same (saved, reference[0]) || same (saved, reference[1]));
+                     && (sameState (saved, reference[0]) || sameState (saved, reference[1]));
         }
         phase.arrive_and_wait();
         MemoryStream settled;
-        coherent &= component.getState (&settled) == kResultOk && same (settled, reference[i % 2]);
+        coherent &= component.getState (&settled) == kResultOk && sameState (settled, reference[i % 2]);
     }
     audio.join();
     require (rendered && coherent, "Concurrent VST3 save lost a program or mixed values from different blocks");
@@ -302,8 +313,7 @@ void checkSyncedBypass (IComponent& component, auto tickIdle)
     block.inputParameterChanges = nullptr;
     MemoryStream afterRestore;
     require (loaded && oldResult == kResultOk && component.getState (&afterRestore) == kResultOk
-             && afterRestore.getSize() == saved.getSize()
-             && std::memcmp (saved.getData(), afterRestore.getData(), saved.getSize()) == 0,
+             && sameState (afterRestore, saved),
              "An older VST3 block overwrote part of a restored session");
     for (int i = 0; i < 12; ++i) process();
 
@@ -392,8 +402,7 @@ void checkSyncedBypass (IComponent& component, auto tickIdle)
     require (controller->setParamNormalized (mix.id, mix.value) == kResultOk
              && controller->setParamNormalized (program.id, program.value) == kResultOk
              && std::abs (controller->getParamNormalized (mix.id) - .37) < .001
-             && component.getState (&afterIdle) == kResultOk && afterIdle.getSize() == edited.getSize()
-             && std::memcmp (afterIdle.getData(), edited.getData(), edited.getSize()) == 0,
+             && component.getState (&afterIdle) == kResultOk && sameState (afterIdle, edited),
              "Delayed VST3 acknowledgement changed the automated sound or saved state");
     require (controller->setParamNormalized (program.id, program.value) == kResultOk,
              "Intentional VST3 program reselection failed");
@@ -426,8 +435,7 @@ void checkSyncedBypass (IComponent& component, auto tickIdle)
         MemoryStream current;
         require (controller->getParamNormalized (program.id) == .8
                  && std::abs (controller->getParamNormalized (mix.id) - .37) < .001
-                 && component.getState (&current) == kResultOk && current.getSize() == edited.getSize()
-                 && std::memcmp (current.getData(), edited.getData(), edited.getSize()) == 0, message);
+                 && component.getState (&current) == kResultOk && sameState (current, edited), message);
     };
     checkLatestEdit ("Delayed VST3 acknowledgements replaced a newer edit");
     // The first and last programs are identical. Both expect a callback.
@@ -520,13 +528,56 @@ void checkSyncedBypass (IComponent& component, auto tickIdle)
     };
     const auto checkStoppedMix = [&] (double expected, const char* message) {
         MemoryStream current;
-        double savedMix {};
-        require (component.getState (&current) == kResultOk && current.getSize() == edited.getSize(),
-                 "Stopped VST3 state could not be read");
-        std::memcpy (&savedMix, current.getData() + mix.id * sizeof (double), sizeof (savedMix));
+        require (component.getState (&current) == kResultOk, "Stopped VST3 state could not be read");
+        const double savedMix = checkedSession (vstSessionBytes (current)).active[mix.id];
         require (std::abs (controller->getParamNormalized (mix.id) - expected / 100.) < 1e-6
                  && std::abs (savedMix - expected) < .001, message);
     };
+
+    // A delayed bypass value is part of the same processor update. It
+    // must not invalidate the pending program and Mix callbacks.
+    start();
+    program.other = &bypass;
+    bypass.value = 1.;
+    send (.2, .15);
+    bypass.value = 0.;
+    send (.8, .37);
+    program.other = nullptr;
+    stop();
+    require (controller->setParamNormalized (bypass.id, 1.) == kResultOk, "VST3 bypass callback failed");
+    checkBypass (0);
+    acknowledge (.2, .15);
+    checkLatestEdit ("A delayed VST3 bypass callback invalidated an earlier program");
+    require (controller->setParamNormalized (bypass.id, 0.) == kResultOk, "VST3 bypass release failed");
+    acknowledge (.8, .37);
+    checkLatestEdit ("A delayed VST3 bypass change erased the final program override");
+    for (int enabled : { 1, 0 })
+    {
+        require (controller->setParamNormalized (bypass.id, enabled) == kResultOk, "Stopped bypass edit failed");
+        checkBypass (enabled);
+    }
+
+    // A host can queue the entire bank before its controller catches up.
+    // Revisiting other slots must not evict the first slot's Mix callback.
+    for (bool programFirst : { false, true })
+    {
+        constexpr std::array slots { 0., .2, .4, .6, 1., .8 };
+        constexpr std::array levels { .17, .22, .27, .32, .35, .37 };
+        start();
+        for (size_t i = 0; i < slots.size(); ++i) send (slots[i], levels[i]);
+        stop();
+        for (size_t i = 0; i < slots.size(); ++i)
+        {
+            if (programFirst)
+                require (controller->setParamNormalized (program.id, slots[i]) == kResultOk
+                         && controller->setParamNormalized (mix.id, levels[i]) == kResultOk,
+                         "VST3 bank callbacks failed");
+            else acknowledge (slots[i], levels[i]);
+            checkLatestEdit ("A different VST3 slot evicted pending Mix automation");
+        }
+        set (outputMix, 17);
+        checkStoppedMix (17, "A consumed VST3 bank callback blocked a fresh edit");
+    }
 
     // Preview either pair early. Neither packing the points into a single
     // call nor splitting at the second point should create an extra echo.
@@ -697,9 +748,8 @@ void checkSyncedBypass (IComponent& component, auto tickIdle)
     require (controller->getParamNormalized (delayID) == 0., "Wrong processor-only Delay On setup");
     set (delayOn, 1);
     MemoryStream stoppedDelay;
-    double savedDelay {};
     require (component.getState (&stoppedDelay) == kResultOk, "Stopped Delay On save failed");
-    std::memcpy (&savedDelay, stoppedDelay.getData() + delayID * sizeof (double), sizeof (double));
+    const double savedDelay = checkedSession (vstSessionBytes (stoppedDelay)).active[delayID];
     require (controller->getParamNormalized (delayID) == 1. && savedDelay == 1.,
              "A processor-only program blocked a fresh Delay On edit");
 
@@ -727,6 +777,28 @@ void checkSyncedBypass (IComponent& component, auto tickIdle)
         checkLatestEdit ("An earlier point from the same VST3 block replaced the final Mix");
         acknowledge (.8, .37);
         checkLatestEdit ("Two programs in one VST3 block lost the second Mix edit");
+    }
+
+    // The same program may repeat many times before the UI thread catches
+    // up. Receiving the early Mix points confirms a longer queue. They must
+    // not undo the final edit or consume a subsequent deliberate selection.
+    for (bool programFirst : { false, true })
+    {
+        constexpr std::array levels { .05, .07, .11, .15, .19, .22, .25, .29, .31, .37 };
+        start();
+        for (auto level : levels) send (.8, level);
+        stop();
+        for (auto level : levels)
+        {
+            if (programFirst)
+                require (controller->setParamNormalized (program.id, .8) == kResultOk
+                         && controller->setParamNormalized (mix.id, level) == kResultOk,
+                         "VST3 repeated program callbacks failed");
+            else acknowledge (.8, level);
+            checkLatestEdit ("A long series of VST3 callbacks reset the final Mix");
+        }
+        require (controller->setParamNormalized (program.id, .8) == kResultOk, "VST3 reselection failed");
+        checkPreset (*controller, softlotus::factoryPresets[4], "VST3 counted excess program callbacks");
     }
 
     // If the host drops the first callback, only the four newest pairs

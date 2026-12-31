@@ -1,5 +1,9 @@
 # Install Soft Lotus Reverb
 
+<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
+
+Soft Lotus is available as VST® 3 and CLAP on all three platforms and as an Audio Unit on macOS.
+
 Close your DAW and [verify the download](#verify-a-download). On macOS and Windows, choose the installer or the manual archive. Linux uses manual installation. Avoid installing duplicate copies of a format in different folders. Only run software from a source you trust. The Windows installer is unsigned.
 
 For manual installation, extract the matching `.tar.gz` and copy each plug-in as a whole, including any folders inside it.
@@ -8,7 +12,7 @@ For manual installation, extract the matching `.tar.gz` and copy each plug-in as
 
 Requires an Apple Silicon Mac running macOS 12 or later. Run your DAW in native Apple Silicon mode. Intel Macs and DAWs running under Rosetta are unsupported.
 
-Open `soft-lotus-reverb-macOS.dmg`, run `SoftLotus.pkg` and select the formats you want. Tagged releases use a Developer ID-signed, Apple-notarized DMG. Prefer the DMG for installation; the manual tarball does not carry the DMG's notarization ticket. Development builds may be ad hoc signed and not notarized. The installer requires administrator access and installs for all users under `/Library/Audio/Plug-Ins/` in Components, VST3 and CLAP.
+Open `soft-lotus-reverb-macOS.dmg`, run `SoftLotus.pkg` and select the formats you want. Tagged releases use a Developer ID-signed, Apple-notarized DMG. We recommend the DMG because the manual tarball does not carry its notarization ticket. Development builds may be ad hoc signed and not notarized. The installer requires administrator access and installs for all users under `/Library/Audio/Plug-Ins/` in `Components`, `VST3` and `CLAP`.
 
 For a manual installation in Finder, choose **Go > Go to Folder** and paste the destination. Create the last folder if needed. These paths install for your account.
 
@@ -35,7 +39,15 @@ For manual installation, paste the destination into File Explorer. Windows may a
 
 The prebuilt x86-64 plug-ins require glibc 2.38 or later. Run `getconf GNU_LIBC_VERSION` to check your system. On older distributions, build from source against your system libraries.
 
-Extract `soft-lotus-reverb-Linux.tar.gz`. Show hidden files in your home directory. Create the folders below if needed. Keep the CLAP resource folder beside the plug-in so the editor can load its font.
+Both plug-in formats load the X11, X11-XCB, XCB and GLX runtime libraries during discovery. The editor needs direct GLX rendering with OpenGL 3.2 or later and GLSL 1.50 or later. Software rendering can also meet these requirements.
+
+If the editor does not open, check that your DAW can use direct rendering and that its window is on the default X11 screen. The editor cannot open with forced indirect rendering or inside a window on a separate X11 screen. You can still use the host's parameter controls if available.
+
+Multiple monitors on one X11 screen need no extra setup. If your X server has multiple independent screens (for example, `:0.0` and `:0.1`), each screen needs a TrueColor or DirectColor default visual at a depth of 15 bits or higher, plus `libEGL.so.1` with X11 support. An 8-bit screen can prevent the editor from opening even when the DAW is on a 24-bit screen.
+
+On Wayland, run XWayland and use a DAW that can embed X11 plug-in windows. Install the GTK 3 runtime for confirmation dialogs. If the delete dialog cannot open, Soft Lotus keeps the user preset.
+
+Extract `soft-lotus-reverb-Linux.tar.gz`. Show hidden files in your home directory. Create the folders below if needed. Keep the CLAP resource folder beside the plug-in so the editor can load both fonts.
 
 | Copy | Destination |
 |---|---|
@@ -71,3 +83,5 @@ Save the matching `.sha256` file next to the download. For manual archives, subs
 ## License and source
 
 Soft Lotus Reverb is distributed under the GNU General Public License, version 3 or later, without warranty. See `licenses/GPL-3.0.txt` for the terms and `licenses/SoftLotus.txt` for the matching source and build instructions. Keep the third-party notices in `licenses/` with the distribution.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

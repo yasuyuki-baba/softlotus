@@ -1,14 +1,26 @@
 #include "../SoftLotus.h"
-#include "SessionDecoder.h"
+#include "SessionXML.h"
+#include <cstring>
+#if defined CLAP_API
+#include "host-proxy.hxx"
+#endif
 
 using namespace iplug;
 using namespace softlotus::state;
 
 namespace
 {
-bool appendProgram (IByteChunk& chunk, int32_t slot, uint32_t tag = programTag)
+bool writeSession (IByteChunk& chunk, const Session& session, const softlotus::SoundValues& values)
 {
-    return chunk.Put (&tag) > 0 && chunk.Put (&slot) > 0;
+    try
+    {
+        const auto xml = serializeSessionXML (session, values);
+        return chunk.PutBytes (xml.data(), static_cast<int> (xml.size())) > 0;
+    }
+    catch (const std::exception&)
+    {
+        return false;
+    }
 }
 }
 
@@ -18,13 +30,10 @@ Steinberg::tresult PLUGIN_API SoftLotus::getState (Steinberg::IBStream* state)
     using namespace Steinberg;
     if (!state) return kInvalidArgument;
     IByteChunk payload;
-    bool saved = false;
-    batch.captureSession ([&] {
-        payload.Clear();
-        const int32 bypass = vstBypass.load();
-        saved = SerializeState (payload) && payload.Put (&bypass) > 0;
-    });
-    if (!saved) return kResultFalse;
+    bool bypass = false;
+    const auto [current, active] = captureComparison (&bypass);
+    const int32 word = bypass;
+    if (!writeSession (payload, current, active.values) || !payload.Put (&word)) return kResultFalse;
     for (int offset = 0; offset < payload.Size();)
     {
         int32 count = 0;
@@ -65,7 +74,36 @@ Steinberg::tresult PLUGIN_API SoftLotus::setState (Steinberg::IBStream* state)
     OnRestoreState();
     return kResultOk;
 }
+#elif defined CLAP_API
+bool SoftLotus::stateLoad (const clap_istream* stream) noexcept
+{
+    // Stop at the session limit even when the host supplies no stream size.
+    if (!stream || !stream->read) return false;
+    std::array<uint8_t, maxSessionBytes + 1> payload;
+    size_t size = 0;
+    while (size < payload.size())
+    {
+        const auto remaining = payload.size() - size;
+        const auto count = stream->read (stream, payload.data() + size, remaining);
+        if (count < 0 || static_cast<uint64_t> (count) > remaining) return false;
+        if (!count) break;
+        size += static_cast<size_t> (count);
+    }
+    if (size > maxSessionBytes || !restoreSession (std::span (payload).first (size))) return false;
+    OnRestoreState();
+    if (_host.canUseParams()) _host.paramsRescan (CLAP_PARAM_RESCAN_VALUES);
+    return true;
+}
 #elif defined AU_API
+AUPreset SoftLotus::GetAUPreset() const
+{
+    // Keep the underlying factory slot for navigation and session recall. A negative
+    // AU preset number identifies a user sound outside the factory bank.
+    const auto current = sessionSnapshot();
+    const char* name = current.user ? current.user.name.data() : GetPresetName (current.slot);
+    return { current.user ? -1 : current.slot, CFStringCreateWithCString (nullptr, name, kCFStringEncodingUTF8) };
+}
+
 OSStatus SoftLotus::SetState (CFPropertyListRef state)
 {
     // The pinned AU adapter recalls a factory program before decoding the data
@@ -92,10 +130,11 @@ OSStatus SoftLotus::SetState (CFPropertyListRef state)
     if (!data || CFGetTypeID (data) != CFDataGetTypeID()) return invalid;
     const auto size = CFDataGetLength (data);
     if (size <= 0 || size > maxSessionBytes) return invalid;
-    const int previousSlot = GetCurrentPresetIdx();
+    const auto previous = sessionSnapshot();
     if (!restoreSession ({ CFDataGetBytePtr (data), static_cast<size_t> (size) })) return invalid;
     OnRestoreState();
-    if (previousSlot != GetCurrentPresetIdx()) InformHostOfPresetChange();
+    if (!previous.samePreset (sessionSnapshot())) InformHostOfPresetChange();
+    InformHostOfSessionChange();
     return noErr;
 }
 #endif
@@ -104,77 +143,90 @@ void SoftLotus::registerFactoryPresets()
 {
     for (int slot = 0; slot < NPresets(); ++slot)
     {
-        const auto& preset = factoryBank[slot];
+        // iPlug2 passes this private chunk back to UnserializeState on recall.
+        // Only the index is needed because the factory bank is already in memory.
         IByteChunk chunk;
-        for (float value : preset.settings) { double v = value; chunk.Put (&v); }
-        for (float value : preset.fx) { double v = value; chunk.Put (&v); }
-        appendProgram (chunk, slot, factoryTag);
-        MakePresetFromChunk (preset.name, chunk);
+        chunk.Put (&slot);
+        MakePresetFromChunk (factoryBank[slot].name, chunk);
     }
+}
+
+// Take the reference, alternate and active values from one editor update
+// and one audio publication, including any pending VST3 program.
+std::pair<SoftLotus::Session, SoftLotus::Sound> SoftLotus::captureComparison ([[maybe_unused]] bool* bypass) const
+{
+    std::pair<Session, Sound> result;
+    batch.captureSession ([&] {
+        auto& [current, active] = result;
+        std::lock_guard lock (sessionMutex);
+        current = sessionLocked();
+#if defined VST3_API
+        if (bypass) *bypass = vstBypass.load();
+#endif
+        active.slot = current.slot;
+        active.reference = current.user;
+        for (int id = 0; id < NParams(); ++id) active.values[id] = GetParam (id)->Value();
+    });
+    return result;
 }
 
 bool SoftLotus::SerializeState (IByteChunk& chunk) const
 {
-    const auto [slot, user, other, playingB] = sessionSnapshot();
-#if defined CLAP_API
-    // A block can publish several final automation values during state.save.
-    const int start = chunk.Size();
-    bool saved = false;
-    batch.captureSession ([&] {
-        chunk.Resize (start);
-        saved = SerializeParams (chunk);
-    });
-    if (!saved) return false;
-#else
-    if (!SerializeParams (chunk)) return false;
-#endif
-    if (!appendProgram (chunk, slot)) return false;
-    if (user || other.reference)
-    {
-        const int32_t mask = (user ? 1 : 0) | (other.reference ? 2 : 0);
-        if (!chunk.Put (&userTag) || !chunk.Put (&mask)) return false;
-        for (auto* ref : { &user, &other.reference })
-            if (*ref && (!chunk.Put (&ref->name) || !chunk.Put (&ref->values))) return false;
-    }
-    if (other.slot < 0) return true;
-    const int32_t side = playingB ? 1 : 0;
-    if (!chunk.Put (&comparisonTag) || !chunk.Put (&side) || !chunk.Put (&other.slot)) return false;
-    for (const double value : other.values)
-        if (!chunk.Put (&value)) return false;
-    return true;
+    const auto [current, active] = captureComparison();
+    return writeSession (chunk, current, active.values);
 }
 
 int SoftLotus::UnserializeState (const IByteChunk& chunk, int startPos)
 {
     if (startPos < 0 || startPos >= chunk.Size()) return -1;
+    // Only iPlug2's own factory chunks are slot selectors. All state from
+    // outside the plug-in must pass the XML reader.
+    if (startPos == 0 && chunk.Size() == sizeof (int))
+    {
+        int slot = -1;
+        if (chunk.Get (&slot, 0) != chunk.Size() || slot < 0 || slot >= NPresets()
+            || &GetPreset (slot)->mChunk != &chunk) return -1;
+        softlotus::SoundValues values {};
+        for (int id = 0; id < NParams(); ++id) values[id] = factoryBank[slot].value (id);
+        Session next;
+        next.slot = slot;
+        applyState (values, next, Recall::factory);
+        return chunk.Size();
+    }
     const std::span bytes (chunk.GetData(), chunk.Size());
     return restoreSession (bytes.subspan (startPos)) ? chunk.Size() : -1;
 }
 
-bool SoftLotus::restoreSession (std::span<const uint8_t> bytes, [[maybe_unused]] std::optional<bool> bypass)
+bool SoftLotus::restoreSession (std::span<const uint8_t> bytes, std::optional<bool> bypass)
 {
-    const auto decoded = SessionDecoder::decode (bytes);
+    const auto decoded = decodeSession (bytes);
     if (!decoded || NParams() != static_cast<int> (decoded->active.size())) return false;
 
+    applyState (decoded->active, decoded->session, Recall::project, bypass);
+    return true;
+}
+
+void SoftLotus::applyState (const softlotus::SoundValues& values, const Session& next, Recall source,
+                            [[maybe_unused]] std::optional<bool> bypass)
+{
     // Start a grouped edit only once the entire payload has been validated.
     const auto edit = editParameters();
 #if defined CLAP_API
     SupersedePendingValues();
 #endif
-    // Keep iPlug's UnserializeParams notification order, applying the migrated
-    // values directly so a legacy recall needs no temporary byte chunk.
+    // A concurrent save must capture the values and references together.
     ENTER_PARAMS_MUTEX
-    for (int id = 0; id < NParams(); ++id) GetParam (id)->Set (decoded->active[id]);
-    OnParamReset (kPresetRecall);
-    LEAVE_PARAMS_MUTEX
-
-    const auto& next = decoded->session;
     {
         std::lock_guard lock (sessionMutex);
+        for (int id = 0; id < NParams(); ++id) GetParam (id)->Set (values[id]);
+#if defined VST3_API
+        pendingProgram.store (-1);
+        if (bypass) vstBypass.store (*bypass);
+#endif
         session.slot = next.slot;
         session.user = next.user;
         // A factory recall changes only the active side of a comparison.
-        if (!decoded->factoryRecall)
+        if (source == Recall::project)
         {
             session.other = next.other;
             session.playingB = next.playingB;
@@ -183,9 +235,7 @@ bool SoftLotus::restoreSession (std::span<const uint8_t> bytes, [[maybe_unused]]
 #endif
         }
     }
+    OnParamReset (kPresetRecall);
+    LEAVE_PARAMS_MUTEX
     selectSlot (next.slot);
-#if defined VST3_API
-    if (bypass) vstBypass.store (*bypass);
-#endif
-    return true;
 }

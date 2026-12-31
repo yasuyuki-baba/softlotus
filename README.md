@@ -1,6 +1,13 @@
 # Soft Lotus
 
-**Atmospheric Reverb for shoegaze and dream pop** · VST3 · CLAP · Audio Unit
+[![CI](https://github.com/yasuyuki-baba/softlotus/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/yasuyuki-baba/softlotus/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](docs/development.md#native-plug-ins-and-tests)
+[![iPlug2](https://img.shields.io/badge/Framework-iPlug2-orange.svg)](https://github.com/iPlug2/iPlug2)
+
+<img align="right" alt="VST® Compatible" src="docs/licenses/vst-compatible.png" width="96">
+
+**Atmospheric Reverb for shoegaze and dream pop** · VST® 3 · CLAP · Audio Unit
 
 Strike a chord and mute the strings. The reverb blooms, then two echoes carry the tail across the stereo field. Turn **Mix** down to bring the pick attack forward, or leave it at 100% and let the tail carry the next chord.
 
@@ -34,9 +41,9 @@ When a build is available, download the package for your operating system and it
 
 | System | Installation | Formats |
 |---|---|---|
-| macOS 12 or later (Apple Silicon) | Open the DMG and run `SoftLotus.pkg` | Audio Unit, VST3, CLAP |
-| Windows x64 | Extract the ZIP and run `SoftLotus-Setup.exe` | VST3, CLAP |
-| Linux (x86-64, glibc 2.38+) | Extract the tar.gz and copy the plug-ins to `~/.vst3/` and `~/.clap/` | VST3, CLAP |
+| macOS 12 or later (Apple Silicon) | Open the DMG and run `SoftLotus.pkg` | Audio Unit, VST 3, CLAP |
+| Windows x64 | Extract the ZIP and run `SoftLotus-Setup.exe` | VST 3, CLAP |
+| [Linux](docs/INSTALL.md#linux) (x86-64, glibc 2.38+, X11, direct GLX, OpenGL 3.2+, GLSL 1.50+) | Extract the tar.gz and copy the plug-ins to `~/.vst3/` and `~/.clap/` | VST 3, CLAP |
 
 Manual installation is available from the corresponding `.tar.gz` on all three systems.
 
@@ -82,3 +89,5 @@ The dry input goes directly to the final mix. The processed path runs through th
 Copyright (C) 2026 babab. Soft Lotus Reverb is free software under the [GNU General Public License](LICENSE), version 3 or any later version (`GPL-3.0-or-later`). It comes without warranty.
 
 Third-party components, fonts and [guitar recordings](docs/audio/README.md#sources) retain their own licenses. See the [developer guide](docs/development.md) for source and build instructions.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

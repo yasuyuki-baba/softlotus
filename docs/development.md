@@ -10,9 +10,9 @@ The root CMake project loads iPlug2 from `modules/iPlug2` and adds the [SoftLotu
 
 ## Plug-in identity
 
-Keep the manufacturer code `BABA` and plug-in code `Slts` stable. They identify the Audio Unit (`aufx Slts BABA`) and form the last eight bytes of the VST3 processor ID. The CLAP ID is `io.github.yasuyuki-baba.SoftLotus`.
+<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
 
-Sessions saved with earlier pre-release AU or VST3 builds may require manual replacement. Save the sound as a user preset in the old build before switching, then load it in the new instance and check automation.
+Keep the manufacturer code `BABA` and plug-in code `Slts` stable. They identify the Audio Unit (`aufx Slts BABA`) and form the last eight bytes of the VST® 3 processor ID. The CLAP ID is `io.github.yasuyuki-baba.SoftLotus`.
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ Install CMake 3.25 or later, Python 3.9 or later, Git and a C++20 compiler. Use 
 sudo apt-get install build-essential cmake ninja-build pkg-config \
   libfreetype-dev libfontconfig-dev libx11-dev libx11-xcb-dev libxcb1-dev \
   libxi-dev libxext-dev libxrender-dev libxrandr-dev libxfixes-dev libxcursor-dev \
-  libgl-dev libgtk-3-dev libasound2-dev
+  libgl-dev libegl-dev libgtk-3-dev libasound2-dev
 ```
 
 ### Native plug-ins and tests
@@ -38,9 +38,15 @@ Use `cmake --preset linux-ninja`, `cmake --preset macos-xcode` or `cmake --prese
 
 ### Test session state
 
+[SessionXML.h](../SoftLotus/state/SessionXML.h) writes UTF-8 XML into the host's state stream. The root is `<SoftLotusSession version="1" pluginVersion="1.2.3" active="A">`. Each initialized side (`A` and optionally `B`) has a zero-based factory `slot`, a `Current` element and an optional named `Reference` for a user preset. Both elements use the preset layout (`version="1"`) with 43 values in plain units. The session and preset layouts are versioned independently. The active side must exist. The reader checks the entire state before applying any values. It limits sessions to 16 KiB and 512 occurrences of `<`.
+
+The plug-in takes a consistent snapshot before formatting XML. iPlug2 uses a private slot index to recall preloaded factory values without parsing XML. VST3 appends its 32-bit bypass flag to the XML. CLAP streams the XML directly. AU stores it in the data field of ClassInfo. Run `softlotus-session-xml` and the host tests to check A/B round trips, truncated documents and rejection of unsupported state without changing the current sound.
+
 On Windows and Linux, the VST3 integration test checks all 43 live values at startup and after each factory program change. It checks reset defaults separately and verifies that program changes refresh the host's parameter cache without sending automation edits. It also exercises processor-only program changes, automation in the same block, immediate session saves and concurrent state recall during mono-to-stereo bypass.
 
-VST3 hosts can send a program to the processor and controller in either order. The plug-in tracks up to four outstanding notifications per slot in either direction. It also matches up to four recent explicit points per control in a program block. This includes points before the program and points in the immediately preceding automation block. If a program still awaits a callback and has no subsequent override in its block, points in the next block can also belong to that program. A block without control points ends this association. Factory values and interpolated samples do not create pending notifications. Each match consumes one point. A new independent stopped edit, a state or preset recall, or a new processing run clears outstanding matches. VST3 supplies no identifier linking a controller callback to a processor point. If the first stopped edit exactly matches an outstanding point, the plug-in can interpret it as that notification. A stopped bypass change takes effect immediately, including when it repeats an earlier value.
+VST3 hosts can send a program to the processor and controller in either order. [VST3Notifications](../SoftLotus/VST3Notifications.h) keeps the recent explicit automation points for each control and factory slot separately, including Bypass. A delayed Bypass callback must preserve pending Mix and program notifications. Tests cover a complete bank of program changes, repeated changes on the same slot and an immediate session save after stopping playback.
+
+The processor keeps up to 24 explicit points per control and slot in fixed storage. It initially expects at most four delayed program callbacks per slot. A matching older point can confirm a longer sequence. This leaves room for an intentional reselection when a host drops early callbacks. The association includes points before the program and points in the immediately preceding automation block. If a program still awaits a callback and has no subsequent override in its block, points in the next block can also belong to that program. A block without control points ends this association. Factory values and interpolated samples do not create pending notifications. Each match consumes one point. A new independent stopped edit, a state or preset recall, or a new processing run clears outstanding matches. VST3 supplies no identifier linking a controller callback to a processor point. If the first stopped edit exactly matches an outstanding point, the plug-in can interpret it as that notification.
 
 The portable `softlotus-adapters` test checks the scope and expected match counts of the CLAP source changes. Native configuration also checks the pinned iPlug2 anchors before compiling the generated copies.
 
@@ -52,22 +58,38 @@ On macOS, `softlotus-au` registers the built Audio Unit in the test process and 
 
 ### Extend the preset format
 
-Version 1 requires 39 keys and defaults Shimmer to zero. Version 2 adds Shimmer as key 40. Version 3 adds `delaySync`, `delayLeftNote` and `delayRightNote`. The note indices run from 0 to 17 in groups of three (straight, dotted, triplet) for denominators 1, 2, 4, 8, 16 and 32. The audition renderer uses its BPM argument for synced delays. Older XML files default to manual timing. The plug-in accepts UTF-8 XML with or without a byte order mark. It ignores extra XML elements when loading factory and user presets. Saving a user preset writes only the current parameters. The build still validates the exact keys in the factory source files. When appending parameters, add the new version and total key count to `layouts` in [PresetXML.h](../SoftLotus/PresetXML.h), then update the factory XML and its generator together. Preserve previous layouts. The reader initializes parameters from their defaults before loading the complete set of keys for the stored version. Missing or duplicate keys in that set and unknown versions remain errors.
+[PresetXML.h](../SoftLotus/PresetXML.h) reads and writes version 1 for standalone presets and both session sides. Each of the 43 keys must occur once. `delayLeftNote` and `delayRightNote` use indices 0 to 17 in groups of three (straight, dotted, triplet) for denominators 1, 2, 4, 8, 16 and 32. The audition renderer uses its BPM argument for synced delays.
+
+The plug-in accepts UTF-8 XML with or without a byte order mark. Preset files are limited to 8,192 bytes and 150 occurrences of `<`. Names must fit in 48 UTF-8 bytes. The reader skips extra parameter elements. Saving a user preset drops those extra elements. The preset menu reports unreadable files and filename mismatches under **File issues**. When changing the schema, update the shared reader, writer, factory generator, XML sources and host tests together.
 
 ### Test the native editor on Linux
 
-Linux CI and release builds enable the CLAP editor test. Locally this optional test starts its own Xvfb display and uses a temporary preset library. It drives the plug-in with XTest and checks individual Basic knob edits, A/B recall, factory and user preset reselection, user preset files, tab switching, resizing and reopening at 200% scale. Preset Undo tests cover browsing, independent edits on A and B, user references and clearing the backups on session restore. In Advanced it checks signal flow switches, threshold automation gestures and menu selections. The delete test answers the GTK confirmation on that display. Run it through CTest so the launcher isolates input and files.
+Linux CI and release builds enable the native editor tests. Each test starts its own Xvfb display and uses a temporary preset library.
+
+The NanoVG renderer needs direct GLX rendering, OpenGL 3.2 and GLSL 1.50. [LinuxEditor.cpp](../SoftLotus/ui/LinuxEditor.cpp) rejects forced indirect rendering before the first GLX call. On X servers with multiple independent screens, even a GLX query can fail inside Mesa when a driver is missing or one screen uses indexed color. The editor first checks that each screen has a TrueColor or DirectColor default visual of at least 15 bits. It then loads `libEGL.so.1` dynamically and checks that EGL can initialize each screen. This check uses the editor's private display and does not bind a context. Plug-in discovery and single-screen editors do not need EGL.
+
+On all displays the editor checks the screen's `GLX_ARB_create_context_profile` extension before creating a context and verifies direct rendering afterward. The [iPlug2 adaptation](../SoftLotus/LinuxEditor.cmake) validates the parent, creates the child with a checked XCB request and verifies NanoVG initialization before laying out controls. If the host destroys the parent first, the editor stops drawing and uses an unmapped window to release its GL resources. Error handling stays local to the editor's X11 connection.
+
+A host may already have an EGL context current on the GUI thread. Before binding GLX, the editor saves and releases that context. After the GLX scope ends it restores the host's display, context and separate read and draw surfaces. If binding fails the editor skips the GL operation. The [EGL test host](../SoftLotus/tests/HostEGL.h) verifies both OpenGL and OpenGL ES bindings, the viewport and GL errors across attachment, drawing, scaling and removal.
+
+Both formats reject a zero window ID when embedding. CLAP still supports explicit floating windows. Repeating `set_parent` with the same parent keeps the existing editor. Call `hide` before moving it to another parent. Size and scale callbacks check whether the child still exists before resizing, even if the next GUI tick has yet to process its destruction.
+
+[Linux resize handling](../SoftLotus/LinuxResize.cmake) keeps the X11 child and reported size aligned with the parent. The tests restore dimensions before attachment, deny a larger window on a tab change or scale request, and resize the hidden CLAP editor. A denied tab resize keeps the current height and leaves the controls accessible. A denied scale change keeps the previous scale.
+
+The CLAP and VST 3 graphics tests cover forced indirect rendering and automatic fallback on one and two X11 screens, with indirect GLX both allowed and disabled. They also cover missing GLX, OpenGL 3.1, GLSL 1.40, mixed color depths, invalid or cross-screen parents and parent destruction followed by a scale change. VST 3 also checks a late resize and successful attachment with 16-bit and 24-bit screens. CLAP checks repeated parent requests, reattachment after hiding and floating windows.
+
+The full CLAP editor test drives the plug-in with XTest and checks individual Basic knob edits, A/B recall, factory and user preset reselection, user preset files, tab switching, resizing and reopening at 200% scale. Preset Undo tests cover browsing, independent edits on A and B, user references and clearing the backups on session restore. In Advanced it checks signal flow switches, threshold automation gestures and menu selections. The delete test answers the GTK confirmation on that display. Run it through CTest so the launcher isolates input and files.
 
 The test records host gestures for wheel, drag, text and reset edits. It moves Shimmer while the host sends two automation events and checks that the editor, host and saved session agree. If the host rejects an edit and then automates the same control, retrying must preserve gesture boundaries, edits to other controls and newer manual edits. Factory navigation must request a parameter rescan and mark the session dirty. Loading a session from the host must refresh the values without marking the project as edited.
 
 ```sh
 sudo apt-get install xvfb libxtst-dev libgl1-mesa-dri
 cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DSOFTLOTUS_TEST_EDITOR=ON
-cmake --build build/native --target softlotus-editor-tests --parallel
-ctest --test-dir build/native -R '^softlotus-editor$' --output-on-failure
+cmake --build build/native --target softlotus-editor-tests softlotus-vst3-tests --parallel
+ctest --test-dir build/native -R '^softlotus-editor' --output-on-failure --no-tests=error
 ```
 
-The test uses the default layout and English menu positions. When changing those controls, check the rendered editor and update the test coordinates as needed.
+To run only the graphics compatibility checks, use `ctest --test-dir build/native -L graphics --output-on-failure --no-tests=error`. The full CLAP test uses the default layout and English menu positions. When changing those controls, check the rendered editor and update the test coordinates as needed.
 
 ### ThreadSanitizer
 
@@ -104,11 +126,21 @@ On macOS both workflows enable `SOFTLOTUS_ENABLE_PLUGIN_VALIDATION` and run the 
 
 The iPlug2OOS layout uses a pinned Git submodule at `modules/iPlug2`. The submodule tracks the `integration2` branch of the iPlug2 fork. Each build directory stages VST3 SDK 3.8.0, CLAP 1.2.10 and the pinned CLAP helpers in its own `sdks/` folder. CMake fetches them on first configure and leaves the submodule untouched. To use an existing iPlug2 checkout with the SDKs installed, pass `-DIPLUG2_DIR=/path/to/iPlug2`.
 
-[IPlugAdaptations.cmake](../SoftLotus/IPlugAdaptations.cmake) adapts build-directory copies of the iPlug2 numeric key filter and parameter parser so the editor and hosts accept either decimal separator. The XML format still uses a decimal point. The build also adapts AU bypass, tempo updates, tail queries and preset notifications and lets the CLAP plug-in process automation at its sample offsets. [CLAP processing](../SoftLotus/ClapProcessing.cmake) retains the last valid tempo and restarts the silence countdown when a tail becomes audible. [CLAP edit delivery](../SoftLotus/ClapEditor.cmake) retries rejected host events. The [edit queue](../SoftLotus/ClapEdits.h) preserves gesture pairs across state changes and coalesces excess edits by parameter if the queue fills. Check these adaptations when upgrading iPlug2.
+[IPlugAdaptations.cmake](../SoftLotus/IPlugAdaptations.cmake) adapts build-directory copies of the iPlug2 numeric key filter and parameter parser. The editor accepts a decimal point or comma and keeps its current value on invalid input. VST 3 and CLAP use the same [numeric parser](../SoftLotus/ParameterText.h) but report conversion failures to the host and leave its output argument untouched. Parameters with a 0.1 step display one decimal place. The VST3 Preset parameter displays factory names and accepts a name or a normalized number from 0 to 1. Both decimal separators work for this parameter too. These display rules leave automation precision and the decimal point in XML unchanged.
 
-The build produces `SoftLotus.vst3` and `SoftLotus.clap` in `build/native/out/` on Linux, macOS and Windows, plus `SoftLotus.component` on macOS. GitHub Releases packages each platform as `soft-lotus-reverb-<OS>.tar.gz` with a copy of the **Factory** folder. The plug-in can install these files on its own. The archive also includes a `licenses/` folder with notices for iPlug2, the VST3 SDK, the CLAP SDK and helpers, and Roboto. The macOS archive and disk image also include the MetalNanoVG MIT license from the pinned framework.
+The build also adapts AU bypass, tempo updates, tail queries and preset notifications and lets the CLAP plug-in process automation at its sample offsets. [CLAP processing](../SoftLotus/ClapProcessing.cmake) retains the last valid tempo and restarts the silence countdown when a tail becomes audible. [CLAP edit delivery](../SoftLotus/ClapEditor.cmake) retries rejected host events. The [edit queue](../SoftLotus/ClapEdits.h) preserves gesture pairs across state changes and coalesces excess edits by parameter if the queue fills. Check these adaptations when upgrading iPlug2.
 
-All platforms include [iPlug2-dependencies.txt](../SoftLotus/resources/iPlug2-dependencies.txt) for WDL, NanoVG, FontStash, NanoSVG, stb, GLAD and Khronos. Review these notices against the sources when updating iPlug2 or changing graphics backends. Packaging compares the archived copy with the checked-in file.
+The build produces `SoftLotus.vst3` and `SoftLotus.clap` in `build/native/out/` on Linux, macOS and Windows, plus `SoftLotus.component` on macOS. GitHub Releases packages each platform as `soft-lotus-reverb-<OS>.tar.gz` with a copy of the **Factory** folder. The plug-in can install these files on its own. The archive also includes a `licenses/` folder with notices for iPlug2, the VST3 SDK, the CLAP SDK and helpers, Roboto and M PLUS 1p. The macOS archive and disk image also include the MetalNanoVG MIT license from the pinned framework.
+
+The NanoVG editor uses Roboto with [M PLUS 1p Regular](https://github.com/google/fonts/tree/main/ofl/mplus1p) as a fallback for Japanese names. The unmodified font is distributed under the [SIL Open Font License 1.1](../SoftLotus/resources/fonts/LICENSE-MPLUS1p.txt). Include both font licenses with every format. Windows embeds both font files. Linux and macOS load the copies in the plug-in resources.
+
+Every archive includes [iPlug2-dependencies.txt](../SoftLotus/resources/iPlug2-dependencies.txt). It covers WDL, NanoVG, NanoSVG, stb, Khronos and FontStash, including Bjoern Hoehrmann's UTF-8 decoder. It also covers both GLAD versions (0.1.28 for GL2 on Windows and 0.1.18a0 for GL3 on Linux), Destroy FX AU Utilities and Red Sweater Software's macOS text entry code.
+
+For the decoder, keep both the 2008-2010 credit in FontStash and the 2008-2009 copyright in the [full MIT notice for the same table](https://github.com/ngtcp2/sfparse/blob/b9673f9c5d010955c9ce310856c22f8d1505383f/sfparse.c#L769-L817).
+
+Packaging compares the archived notices with the originals byte for byte. It also checks the SHA-256 of the entire reviewed `iPlug2-dependencies.txt` after collapsing whitespace to single spaces. When updating iPlug2 or changing graphics backends, compare each notice with its upstream source before updating `DEPENDENCY_NOTICES_SHA256` in [the release verifier](../SoftLotus/scripts/verify_release.py).
+
+The [VST Compatible logo](licenses/vst-compatible.png) is the unmodified [official artwork](https://github.com/steinbergmedia/vst3_doc/blob/6d4737c9e70750056e731d88d49aa06eefc8a1a4/artwork/VST_Compatible_Logo_Steinberg_negative.png) from the pinned SDK documentation. Follow the [trademark guidelines](https://github.com/steinbergmedia/vst3sdk/blob/9fad9770f2ae8542ab1a548a68c1ad1ac690abe0/VST3_Usage_Guidelines.pdf) when publishing documentation, release notes or videos. When updating the [demo video](video/soft-lotus.mp4?raw=true), check the closing card for the logo, the ® symbol and the attribution in the video itself. The SDK's MIT license covers its code. Steinberg retains the rights to the mark and logo.
 
 Soft Lotus uses GPL-3.0-or-later. All distributions include the GPL text and a project notice with the matching source tag. Make the corresponding source, dependency revisions and build scripts available to every binary recipient. For a private repository, supply source access or distribute the matching source alongside the binaries. For an untagged build, retain the exact checkout and any local changes. GitHub source ZIPs omit submodule contents.
 
@@ -116,21 +148,23 @@ The verifier checks both modules in the Linux and Windows archives. It matches t
 
 Linux packaging requires GNU `readelf` from `binutils`. CMake omits build-time library search paths from the Linux VST3 and CLAP modules. Packaging rejects either module if it contains an ELF `RPATH` or `RUNPATH` entry. The verifier checks the highest GLIBC symbol version required by each shipped module and rejects builds requiring newer than glibc 2.38. Build on a compatible distribution or sysroot if the check fails.
 
-Edit [the factory XML files](../SoftLotus/resources/presets) to change the shipped sounds. CMake runs `SoftLotus/scripts/embed_presets.py` to embed the original files and compile their settings for fallback and offline rendering. The list in `SoftLotus/CMakeLists.txt` fixes the program order. Each version 3 XML file uses a `SoftLotus` root with a name matching the filename stem and one element per parameter ID in plain units.
+[TextEntry.cmake](../SoftLotus/TextEntry.cmake) keeps editor text and its undo history in Unicode code points and binds clipboard commands to the current input field. [PresetParser.cmake](../SoftLotus/PresetParser.cmake) checks incomplete end tags and numeric character references in a build-tree copy of WDL's XML reader. Run the Linux tests with `ctest --test-dir build/native -R 'presets|preset-names|text-entry|vst3-session' --output-on-failure` to exercise the preset library, the displayed names, two editors and synchronous VST3 saves during A/B changes.
 
-Before changing a published sound, save its exact previous XML under `SoftLotus/resources/previous/<preset name>/<release tag>.xml` and keep earlier revisions there. For example, use `SoftLotus/resources/previous/Soft Lotus/v1.0.0.xml`. CMake embeds this history for matching only. At startup, the plug-in updates a file only if it matches a previous revision of that slot, allowing for LF or CRLF line endings. Keep the XML layout version independent of sound changes.
+Edit [the factory XML files](../SoftLotus/resources/presets) to change the shipped sounds. CMake runs `SoftLotus/scripts/embed_presets.py` to add `pluginVersion` to the copies in `out/Factory`, embed those bytes and compile the settings for fallback and offline rendering. Leave this attribute out of the source files. The User preset writer also records the current build. A missing or different build number has no effect on decoding. The list in `SoftLotus/CMakeLists.txt` fixes the program order. Each version 1 XML file uses a `SoftLotus` root with a name matching the filename stem and one element per parameter ID in plain units.
 
-On Linux, copy `SoftLotus.vst3` to `~/.vst3/` and copy `SoftLotus.clap` together with `SoftLotus.clap.resources` to `~/.clap/`. Keep the CLAP resource directory alongside the plug-in so the editor can load its font. Alternatively, pass `-DIPLUG_DEPLOY_PLUGINS=ON` at configure time to deploy to the local plug-in directories.
+At startup the plug-in refreshes the build stamp only when a local file matches the current factory source, allowing for line endings and the generated `pluginVersion` attribute. An unsupported file stays on disk and the plug-in uses its built-in sound. Test factory changes with a fresh library to avoid picking up locally edited values.
+
+On Linux, copy `SoftLotus.vst3` to `~/.vst3/` and copy `SoftLotus.clap` together with `SoftLotus.clap.resources` to `~/.clap/`. Keep the CLAP resource directory alongside the plug-in so the editor can load both fonts. Alternatively, pass `-DIPLUG_DEPLOY_PLUGINS=ON` at configure time to deploy to the local plug-in directories.
 
 A release tag such as `v1.2.3` sets the build version to `1.2.3`. CMake generates the plug-in version header, macOS bundle metadata and Windows resource values from this number. Use three decimal components without leading zeros. The maximum is `65535.255.255` because the plug-in version uses 16, 8 and 8 bits.
 
 New build directories default to `0.0.0`. To reproduce a release locally, configure with `cmake -S . -B build/native -DSOFTLOTUS_VERSION=1.2.3` and rebuild. CMake caches the value. Pass `-DSOFTLOTUS_VERSION=0.0.0` to return to a development build.
 
-The packaging script sets a 022 umask and normalizes permissions on the macOS and Linux distribution copies. On macOS it checks each component root, executable and resource before packaging and after expanding the final package. On a fresh Mac, install all formats and test them from a standard user account.
+The packaging script sets a 022 umask and normalizes permissions on the macOS and Linux distribution copies. Before writing a checksum, the verifier checks every entry in both platforms' tar archives. Directories and plug-in executables require mode `0755` and other files require `0644`. Windows archives skip the POSIX mode check. On macOS the installer script also checks each component root, executable and resource before packaging and after expanding the final package. On a fresh Mac, install all formats and test them from a standard user account.
 
 Packaging requires the default `SOFTLOTUS_ENABLE_TESTS=ON` and `BUILD_TESTING=ON`. For single-configuration generators such as Ninja or Unix Makefiles, set `-DCMAKE_BUILD_TYPE=Release` when configuring. Packaging stops if that setting is missing or selects another configuration. It rebuilds the Release plug-ins and reruns the CLAP and VST3 host tests (CLAP and AU on macOS) before staging.
 
-The verifier checks the archived binaries, Windows file and product versions, macOS bundle versions, factory XML and font bytes. It compares license notices with the project files and configured SDKs, and rejects unexpected files left in bundles by previous builds. A manual release run on a branch creates artifacts for inspection without publishing a release.
+The verifier checks the archived binaries, Windows file and product versions, macOS bundle versions, factory XML and font bytes. It compares license notices with the project files and configured SDKs, and rejects duplicate entries, unexpected files and empty directories left in bundles by previous builds. A manual release run on a branch creates artifacts for inspection without publishing a release.
 
 After a native Release build, run `bash SoftLotus/scripts/package-release.sh Linux` (or use `macOS` or `Windows` on that platform). CI and CD run the same command after validation. Packaging uses the configured version and the verified plug-in payload in the [iPlug2OOS release formats](https://github.com/iPlug2/iPlug2OOS/blob/7497b0e913fdd1aa0537c1748bafb7a0c61442c3/.github/workflows/release-native.yml).
 
@@ -152,7 +186,7 @@ From `main`, run **CD Release** with **Sign and notarize a macOS candidate from 
 
 A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing.
 
-All platforms also provide a manual tarball. The script stages the bundles, notices and guide in a temporary directory under `dist/`. Check the archive and checksum in `dist/` using the [installation guide](INSTALL.md). Every archive includes this guide.
+All platforms also provide a manual tarball. The script stages the bundles, notices and guide in a temporary directory under `dist/`. It sets the UID and GID of each tar entry to 0 and leaves the user and group names empty. Check the archive and checksum in `dist/` using the [installation guide](INSTALL.md). Every archive includes this guide.
 
 ## DSP tests and benchmarks
 
@@ -226,7 +260,7 @@ open build/standalone/out/SoftLotus.app
 
 ## Render audio examples
 
-The default input is a synthesized arpeggio at 76 BPM. This build uses the same prerequisites as the DSP tests. It needs no plug-in SDKs.
+The renderer uses the same prerequisites as the DSP tests. It needs no plug-in SDKs.
 
 ```sh
 cmake -S . -B build/audition -DCMAKE_BUILD_TYPE=Release -DSOFTLOTUS_BUILD_PLUGIN=OFF -DSOFTLOTUS_BUILD_AUDITION=ON
@@ -235,19 +269,23 @@ cmake --build build/audition --config Release --target softlotus-audition
 
 Multi-configuration generators such as Visual Studio place the executable under `Release/`, for example `build/audition/Release/softlotus-audition.exe`.
 
-To audition the reference guitar, use FFmpeg to extract the dry excerpt as stereo PCM. With `--reference-pcm`, the renderer uses that performance, with at least six seconds for the tail. Longer Decay settings extend the render to include the selected decay time, rounded up to whole seconds.
-
-```sh
-ffmpeg -i "reference.mp3" -ss 7.85 -t 8.90 -map 0:a:0 -ar 48000 -ac 2 -f s16le build/audition/reference-input.s16le
-```
-
-To write WAV files directly, pass a zero-based preset index. The argument `preset` selects that patch's Reverb Mix.
+To hear a synthesized arpeggio at 76 BPM, render dry and processed WAVs with the first factory preset, Soft Lotus. The preset index starts at 0. The argument `preset` keeps that preset's Reverb Mix.
 
 ```sh
 build/audition/softlotus-audition 76 0 preset build/audition/dry.wav build/audition/soft-lotus.wav
 ```
 
-Add `--reference-pcm build/audition/reference-input.s16le` to render the reference guitar. Use `--no-symphonic` to bypass Symphonic.
+For the [included dry guitar](audio/dry.mp3), decode the MP3 with FFmpeg and use 68 BPM for the synced echoes. The guitar plays at its recorded speed.
+
+```sh
+ffmpeg -i docs/audio/dry.mp3 -ar 48000 -ac 2 -f s16le build/audition/guitar.s16le
+build/audition/softlotus-audition 68 0 preset build/audition/guitar-dry.wav build/audition/guitar-soft-lotus.wav \
+  --reference-pcm build/audition/guitar.s16le
+```
+
+You can supply your own recording with `--reference-pcm`. Use up to 20 seconds of raw 48 kHz stereo PCM with interleaved signed 16-bit little-endian samples. The [historical reference recording](sound-design.md#historical-reference-recordings) is external and optional.
+
+For either input, the renderer allows at least six seconds for the tail. Longer Decay settings extend that time to the next whole second. Add `--no-symphonic` to bypass Symphonic.
 
 ### Refresh the listening examples
 
@@ -258,3 +296,7 @@ python3 tools/audition/render_samples.py build/audition/softlotus-audition build
 ```
 
 The script verifies the source hashes and checks that every preset receives the same input for each performance. It keeps factory settings and applies a constant playback gain per clip. It targets −20 LUFS, lowering the whole set if any clip needs more peak headroom. It checks integrated loudness and true peak after MP3 encoding. The [listening table](audio/README.md) links all 21 clips. The renderer also assembles `soft-lotus-guitar-demo.mp3` from the original WAVs with the same gains. It leaves half a second between dry and processed takes and one second between pairs. Use the printed start times to update the [README](../README.md#listen) if a recording changes. Check the attack and the end of each tail.
+
+---
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

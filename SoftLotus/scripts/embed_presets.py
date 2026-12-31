@@ -7,9 +7,13 @@ import sys
 import xml.etree.ElementTree as ET
 
 
+PRESET_VERSION = '1'
+PRESET_PARAMETER_COUNT = 43
+
+
 def read(path):
     root = ET.parse(path).getroot()
-    if root.tag != 'SoftLotus' or root.get('version') not in ('1', '2', '3') or root.get('name') != path.stem:
+    if root.tag != 'SoftLotus' or root.get('version') != PRESET_VERSION or root.get('name') != path.stem:
         raise ValueError(f'{path}: invalid preset header or filename')
     values = {}
     for entry in root:
@@ -19,16 +23,22 @@ def read(path):
         if not math.isfinite(value):
             raise ValueError(f'{path}: non-finite {entry.tag}')
         values[entry.tag] = value
-    if root.get('version') == '1':
-        if "shimmer" in values:
-            raise ValueError(f"{path}: Shimmer requires version 2")
-        values["shimmer"] = 0.0
-    if root.get('version') != '3':
-        values.update(delaySync=0, delayLeftNote=9, delayRightNote=10)
+    if len(values) != PRESET_PARAMETER_COUNT:
+        raise ValueError(f'{path}: expected {PRESET_PARAMETER_COUNT} preset parameters')
     return values
 
 
-def generate(files):
+def factory_xml(path, version):
+    # Preserve the authored bytes so the plug-in can recognize local edits.
+    data = path.read_bytes()
+    header = f'<SoftLotus version="{PRESET_VERSION}"'.encode('ascii')
+    stamp = f' pluginVersion="{version}"'.encode('ascii')
+    if data.count(header) != 1 or b'pluginVersion=' in data:
+        raise ValueError(f'{path}: expected a factory source without a build stamp')
+    return data.replace(header, header + stamp, 1)
+
+
+def generate(files, version, destination):
     bank = [(path, read(path)) for path in files]
     keys = list(bank[0][1])
     lines = ['// Generated from resources/presets in host program order.',
@@ -42,21 +52,19 @@ def generate(files):
         numbers = ', '.join(f'{values[key]}f' for key in keys)
         lines.append(f'    makeFactoryPreset({json.dumps(path.stem)}, {{ {numbers} }}),')
     lines.extend(['}};', 'inline constexpr std::array<std::string_view, factoryPresets.size()> factoryXML {{'])
+    destination.mkdir(parents=True, exist_ok=True)
     for path, _ in bank:
-        lines.append('    ' + json.dumps(path.read_bytes().decode('utf-8')) + ',')
-    previous = []
-    for slot, (path, _) in enumerate(bank):
-        for old in sorted((path.parent.parent / 'previous' / path.stem).glob('*.xml')):
-            previous.append((slot, old.read_text(encoding='utf-8')))
-    lines.extend(['}};', 'struct PreviousFactoryXML { size_t slot; std::string_view xml; };',
-                  f'inline constexpr std::array<PreviousFactoryXML, {len(previous)}> previousFactoryXML {{{{'])
-    for slot, xml in previous:
-        lines.append(f'    {{ {slot}, {json.dumps(xml)} }},')
+        xml = factory_xml(path, version)
+        target = destination / path.name
+        if not target.exists() or target.read_bytes() != xml:
+            target.write_bytes(xml)
+        lines.append('    ' + json.dumps(xml.decode('utf-8')) + ',')
     return '\n'.join(lines + ['}};', ''])
 
 
 if __name__ == '__main__':
-    output, *files = map(Path, sys.argv[1:])
-    content = generate(files)
+    _, output, destination, version, *files = sys.argv
+    output = Path(output)
+    content = generate(map(Path, files), version, Path(destination))
     if not output.exists() or output.read_text(encoding='utf-8') != content:
         output.write_text(content, encoding='utf-8')

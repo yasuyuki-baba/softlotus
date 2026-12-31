@@ -1,4 +1,4 @@
-[Setup]
+﻿[Setup]
 SourceDir={#Payload}
 AppId=io.github.yasuyuki-baba.SoftLotus
 AppName=Soft Lotus Reverb
@@ -21,7 +21,7 @@ Name: "full"; Description: "All plug-in formats"
 Name: "custom"; Description: "Custom"; Flags: iscustom
 
 [Components]
-Name: "vst3"; Description: "VST3"; Types: full
+Name: "vst3"; Description: "VST® 3"; Types: full
 Name: "clap"; Description: "CLAP"; Types: full
 
 [Files]

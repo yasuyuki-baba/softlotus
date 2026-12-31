@@ -12,7 +12,9 @@ The defining sound is a dense, spacious tail with floating upper harmonics. Pres
 
 ### 3.1 Targets
 
-Build VST3 and CLAP desktop plug-ins for Linux, macOS and Windows. Deliver AU on macOS. Target Apple Silicon (arm64) only on macOS 12 or later.
+<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
+
+Build VST® 3 and CLAP desktop plug-ins for Linux, macOS and Windows. Deliver AU on macOS. Target Apple Silicon (arm64) only on macOS 12 or later.
 
 ### 3.2 Outside the initial release
 
@@ -28,6 +30,8 @@ Follow Compressor and EQ with Chain PreDelay and the selected routing. Support r
 
 Share A/B comparison across Basic and Advanced. On first use, B starts with the saved settings for A's selected preset unless the user copied A first. Each side retains its own slot and all parameter values. Copy replaces the inactive side. Preset changes and automation affect only the active side. Save the active side and alternate sound with the session.
 
+When a host saves during a preset recall, A/B switch or Undo, return one complete sound and its matching references. Report a user sound to AU hosts by name with preset number -1 while preserving the internal factory slot.
+
 Save the selected factory slot after the parameter payload and restore it without reapplying factory values. Keep stage switches available while dimming and disabling bypassed controls. Chain PreDelay applies to the whole processed path.
 
 Basic has one row of six knobs. Each shares one host parameter with Advanced. Symphonic controls its mix, Echo controls delay mix, Decay controls reverb decay (DAW ID 0, 0.3-40 seconds), Tone controls High Decay (1-10), Shimmer blends the octave return and Mix controls Output Mix. Double-clicking resets that parameter to its default. Disable Tone, Shimmer and Decay together when Reverb is off.
@@ -40,7 +44,7 @@ The Ratio dropdown combines the finite ratio and Infinite Ratio parameters. Offe
 
 Apply each preset recall, A/B switch, session restore and compound control edit as a complete set of DSP targets at a block boundary. If a grouped edit overlaps the read, keep the previous complete settings for that block. Only publish changes from a block or CLAP parameter flush if its starting snapshot is still current. A manual edit to one control takes priority over older events for that control. Keep automation on other parameters. Never wait for the editor on the audio thread.
 
-Apply CLAP points and discrete VST3 changes at their sample offsets. Truncate fractional CLAP values for stepped controls consistently in playback, flushes and host displays. Interpolate continuous VST3 values between points in normalized units, starting from the preceding block's final value. Preserve each effect's smoothing. Apply a VST3 program change before individual parameter points at the same offset. During playback, the processor queue determines the sound and saved values. Delayed controller notifications must preserve later edits even when a program change and its control points span adjacent blocks. A processor-only program change must leave the controls editable while stopped. Keep VST3 bypass readback in sync with saved state. For AU, format the current parameter value when the host omits the value. Notify the host after a successful preset change or a restore that changes the current program slot.
+Apply CLAP points and discrete VST3 changes at their sample offsets. Truncate fractional CLAP values for stepped controls consistently in playback, flushes and host displays. Interpolate continuous VST3 values between points in normalized units, starting from the preceding block's final value. Preserve each effect's smoothing. Apply a VST3 program change before individual parameter points at the same offset. During playback, the processor queue determines the sound and saved values. Delayed controller notifications must preserve later edits even when a program change and its control points span adjacent blocks. A processor-only program change must leave the controls editable while stopped. Keep VST3 bypass readback in sync with saved state. Delayed Bypass and program callbacks after playback stops must preserve the last processed settings. Display and parse all six factory names in the VST3 Preset parameter. Reject malformed numbers and normalized preset values outside 0 to 1. For AU, format the current parameter value when the host omits the value. Notify the host after a successful preset change or a restore that changes the current program slot.
 
 In Advanced, Sync switches between manual times and independent left and right note menus. Preserve both pairs. Resolve straight, dotted and triplet lengths from 1/1 to 1/32 at the host tempo, initially 120 BPM. Cap each tap at 12 seconds. Follow CLAP transport events within a block, including tempo increments. Keep the last valid tempo in all three formats when the host omits it or sends an invalid value. Crossfade tempo and division changes over 30 ms. Use the same times for audio, petal echoes and tail reporting.
 
@@ -86,17 +90,19 @@ Replace non-finite input samples with zero and continue processing. Keep the Mid
 
 ## 11. Preset compatibility
 
-Use the XML in `SoftLotus/resources/presets` as the source for the six factory programs. Embed the files and their values in host program order and include the same XML in each release. At instance creation, ensure Factory and User exist under the per-user preset directory. Install missing factory files and upgrade exact copies of earlier shipped versions for the same slot. Preserve local edits and User files. Read local XML first, falling back per program if a file is invalid or inaccessible. Keep disk access and XML parsing out of audio processing and host program changes.
+Use the XML in `SoftLotus/resources/presets` as the source for the six factory programs. Set `pluginVersion` on the generated copies at build time. Embed these copies and their values in host program order and include the same XML in each release. At instance creation, install missing Factory files and create the User folder. Refresh the build stamp only on a copy matching the current factory source, allowing for LF or CRLF. Preserve local edits and User files. Read local XML first, falling back per program if a file is invalid or inaccessible. Keep disk access and XML parsing out of audio processing and host program changes.
 
-In both views, separate Factory and User in the preset menu. Read user presets from disk at selection time. Keep the current sound if the selected file has disappeared or become unreadable. Make Factory read-only in the editor. Save As creates a new user XML file. Save, Rename and confirmed Delete apply only to an unchanged library entry. At confirmation, cancel a pending library edit if the selected preset or A/B side differs from the one that opened the menu. Store the reference values of user sounds with each side in the session so edits can still be detected if the file changes or disappears.
+In both views, separate Factory and User in the preset menu. Read user presets from disk at selection time. Keep the current sound if the selected file has disappeared or become unreadable. Report unusable XML files and filename mismatches in the preset menu. Support Japanese preset names and edit Unicode code points without splitting them. Reject invalid UTF-8 before modifying the library. Make Factory read-only in the editor. Save As creates a new user XML file. Save, Rename and confirmed Delete apply only to an unchanged library entry. At confirmation, cancel a pending library edit if the selected preset or A/B side differs from the one that opened the menu. Store the reference values of user sounds with each side in the session so edits can still be detected if the file changes or disappears.
 
 In Basic and Advanced, compare all 43 current parameters with the selected preset after edits, automation and session recall. Show an asterisk only while values differ. Reselecting the current preset from the menu must restore its library settings, notify the host of each changed parameter and preserve the other A/B side.
 
 Switch presets immediately without a confirmation prompt. When a successful editor recall replaces an edited sound, keep its values, factory slot and user reference for Undo. Keep one edit per A/B side across editor reopenings. Browsing unedited presets and failed recalls leave the backup intact. Show Undo beside the preset name only when available. Undo restores the edit and keeps any edits to the outgoing sound in its place. Exclude these backups from saved sessions and clear both on session restore.
 
-Keep IDs 0-39 stable. SLP5 appends three delay parameters. Read SLP3 and SLP4 with Sync off for both sounds and their user references. When reading SLP3, remap both A/B slots by program identity. Keep saved parameter values and use Soft Lotus as the comparison reference for retired factory programs. Reject earlier session layouts. Ignore retired fields in XML.
+Store DAW sessions as UTF-8 `SoftLotusSession` XML, version 1. Save both initialized sides, their factory slots, all 43 values, any user references and the active side. Validate the entire document before changing the sound. Preserve the VST3 bypass flag. Reject binary sessions and unsupported XML versions without changing either side or the current selection.
 
-XML version 1 requires every key for IDs 0-38 and loads Shimmer at 0%. Version 2 requires all 40 keys, including Shimmer. Version 3 requires all 43 keys. Versions 1 and 2 use manual timing. Reject missing or duplicate required keys. Ignore unknown elements.
+Use preset XML version 1 for Factory, User, session values and embedded user references. Require all 43 parameter keys exactly once. Ignore unknown parameter elements. Reject unsupported layouts without modifying the files.
+
+Record the build as `pluginVersion` on sessions and preset files. The `version` attribute identifies the schema. Current XML remains readable when the build number differs or is absent.
 
 | Host ID | Control |
 |---|---|
@@ -108,7 +114,7 @@ XML version 1 requires every key for IDs 0-38 and loads Shimmer at 0%. Version 2
 | 39 | Shimmer |
 | 40-42 | Delay Sync, Left Note, Right Note |
 
-Keep parameter IDs permanent. Never reuse or redefine existing IDs. Supply defaults for new parameters when loading older presets, and use a compatibility mapping when retiring parameters.
+Keep parameter IDs 0-42 stable. Never reuse or redefine existing IDs. The first public release establishes the compatibility baseline.
 
 For intentional compatibility changes, state the policy (breaking or compatible) in the PR, record the reason and migration steps, update `SoftLotus/tests/fixtures/compatibility_breaks.json`, and add or update the corresponding regression test.
 
@@ -116,13 +122,15 @@ For intentional compatibility changes, state the policy (breaking or compatible)
 
 Verify stable real-time playback at 48 and 96 kHz. Keep CPU use practical under normal conditions and address noise, clipping and denormals.
 
-Fade the reverb stage over 30 ms on bypass. Once fully off, pass the input through in serial routing and return silence from the parallel reverb branch. Discard the previous reverb history and ignore sounds played while fully bypassed. With reverb enabled, preserve delayed reflections and the natural tail during silence. Keep modulation phase and parameter smoothing current while idle. After an impulse, the reverb must decay in silence even when Decay and High Decay change simultaneously.
+Fade the reverb stage out over 30 ms on bypass. Fade it back in over 30 ms, except when restarting a fully bypassed serial reverb at 100% Reverb Mix. In that case allow 180 ms plus Reverb PreDelay for the return to build. Once fully off, pass the input through in serial routing and return silence from the parallel reverb branch. Discard the previous reverb history and ignore sounds played while fully bypassed. With reverb enabled, preserve delayed reflections and the natural tail during silence. Keep modulation phase and parameter smoothing current while idle. After an impulse, the reverb must decay in silence even when Decay and High Decay change simultaneously.
 
 ## 13. CI and delivery
 
 Use GitHub Actions to automate at least the following:
 
 - Linux, macOS and Windows builds and automated DSP and CLAP tests. Run the VST3 integration test on Linux and Windows and the AU state test on macOS. Test the native editor on Linux. Linux CI also exercises software denormal handling and audio behavior.
+- The Linux editor requires direct GLX rendering, OpenGL 3.2 and GLSL 1.50. On servers with multiple independent X11 screens, check each default visual, color depth and EGL availability before querying GLX. Reject invalid parents and unsupported rendering without opening a floating window or interrupting the host. Release editor resources even if the host destroys the parent first and then sends resize or scale notifications. Repeated CLAP parent requests must leave at most one editor window open.
+- Preserve the Linux host's EGL context and surfaces during attachment, rendering, scaling and removal. Honor dimensions supplied before attachment and while the CLAP editor is hidden. When the host rejects a larger size, keep all controls within the current window and preserve the accepted display scale.
 - Required-document checks for `docs/requirements.md` and `docs/roadmap.md`.
 - DSP and host latency reporting checks in the automated test suite.
 - Generation of input/output WAV files and a listening checklist.
@@ -130,9 +138,9 @@ Use GitHub Actions to automate at least the following:
 
 Run CI on pushes to `main`, pull requests targeting any branch, and manual requests. Each CI run has one Release build per OS, using Ninja on Linux, Xcode on macOS, and Visual Studio 2022 on Windows. The Linux job also checks that the required documents exist. Require passing checks before merging.
 
-CI and release jobs share the same CMake presets and Release tests. Test the command-line audio renderer on all three platforms. Validate the macOS VST3 and AU with pluginval and the AU with auval before packaging. Include the installation guide, factory XML files and the iPlug2, VST3 SDK, CLAP SDK, CLAP helpers and Roboto notices in each archive. Include the GPLv3 text, the GPL-3.0-or-later grant and the source checkout instructions for the release tag. Include the full MetalNanoVG MIT license on macOS. Verify the x86-64 architecture of both Linux and Windows modules and their VST3 bundle paths. Check both Linux plug-ins against the glibc 2.38 baseline before generating checksums.
+CI and release jobs share the same CMake presets and Release tests. Test the command-line audio renderer on all three platforms. Validate the macOS VST3 and AU with pluginval and the AU with auval before packaging. Include the installation guide, factory XML files and the iPlug2, VST3 SDK, CLAP SDK, CLAP helpers, Roboto and M PLUS 1p notices in each archive. Include the GPLv3 text, the GPL-3.0-or-later grant and the source checkout instructions for the release tag. Include the full MetalNanoVG MIT license on macOS. Verify the x86-64 architecture of both Linux and Windows modules and their VST3 bundle paths. Check both Linux plug-ins against the glibc 2.38 baseline before generating checksums.
 
-Provide a selectable package in a macOS disk image and an x64 setup executable in a Windows ZIP. Linux ships only the manual tarball. Keep manual tarballs on every platform. Installers leave the per-user preset library to the plug-in.
+Provide a selectable package in a macOS disk image and an x64 setup executable in a Windows ZIP. Linux ships only the manual tarball. Keep manual tarballs on every platform. Set the UID and GID of each tar entry to 0 and omit user and group names. Verify mode `0755` for directories and plug-in executables and `0644` for other files in Linux and macOS tarballs. Include the VST Compatible logo beside the notices so the installation guide works offline. Installers leave the per-user preset library to the plug-in.
 
 Derive the release version from a `vMAJOR.MINOR.PATCH` tag. Publish only when the configured project and plug-in versions agree with the tag. Default development builds to `0.0.0`. Verify each archive against the built binaries, factory presets and required notices. Publish a SHA-256 file alongside each archive after rechecking downloaded artifacts. A manual release workflow run on a branch builds and uploads artifacts for inspection.
 
@@ -162,3 +170,7 @@ This is the Soft Lotus preset path. Output Mix blends the limited signal with th
 2. Knob changes avoid audible breakup and sudden level jumps.
 3. Ship all six factory programs in order - Soft Lotus, Lotus Choir, Endless Bloom, Prism Drift, Velvet Haze and Crystal Rain.
 4. Preserve the dense tail and floating high harmonics as held chords decay.
+
+---
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.
