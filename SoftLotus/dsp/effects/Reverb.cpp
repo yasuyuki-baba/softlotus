@@ -16,18 +16,6 @@ const std::array diffuserGains { std::sqrt (0.480f), std::sqrt (0.5225f), std::s
 constexpr std::array sweepRates { 0.39, 0.57 };
 constexpr float reverbSend = 0.015f;
 
-// The sample signs at a fractional tap are unpredictable. Use the branchless
-// interpolation path even for a single tap, keeping lerp's rounding rules.
-inline float interpolateTap (float a, float b, float t)
-{
-#if SOFTLOTUS_HAS_SIMD4
-    using simd::Floats;
-    return simd::interpolate (Floats { a, a, a, a }, Floats { b, b, b, b }, Floats { t, t, t, t })[0];
-#else
-    return std::lerp (a, b, t);
-#endif
-}
-
 float highPole (int index, double rate)
 {
     // Space the first five cutoffs by 1 kHz, then use half steps up to 10 kHz.
@@ -254,7 +242,7 @@ float EffectChain::Reverb::Diffusion::spreadTail (float input, const std::array<
         const auto index = write >= whole ? write - whole : write + buffer.size() - whole;
         const auto previous = index == 0 ? buffer.size() - 1 : index - 1;
         if (whole > valid) return 0.f;
-        return interpolateTap (buffer[index], whole < valid ? buffer[previous] : 0.f,
+        return simd::interpolateSample (buffer[index], whole < valid ? buffer[previous] : 0.f,
                                delay - static_cast<float> (whole));
     };
     const float delayed = tailDelay.front (valid);
@@ -449,7 +437,7 @@ std::array<float, 2> EffectChain::Reverb::renderWet (float input, float blend,
         const auto prev = pos == 0 ? wetHistory.size() - 1 : pos - 1;
         const float fraction = samples - static_cast<float> (whole);
         if (fraction == 0) return wetHistory[pos];
-        return interpolateTap (wetHistory[pos], whole < valid ? wetHistory[prev] : 0.f, fraction);
+        return simd::interpolateSample (wetHistory[pos], whole < valid ? wetHistory[prev] : 0.f, fraction);
     };
     const auto delayed = [&] (float offset) {
         const float target = readTap (wetTap.current + offset);

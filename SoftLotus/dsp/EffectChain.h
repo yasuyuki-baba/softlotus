@@ -114,7 +114,11 @@ private:
     template<typename Sample>
     static Sample blendOutput (Sample dry, Sample wet, Sample mix)
     {
-        return std::lerp (std::isfinite (dry) ? dry : Sample {}, wet, mix);
+        if (!std::isfinite (dry)) dry = Sample {};
+        if constexpr (std::is_same_v<Sample, float>)
+            return simd::interpolateSample (dry, wet, mix);
+        else
+            return std::lerp (dry, wet, mix);
     }
 
     // Preserve the host thread's floating-point mode across processing.

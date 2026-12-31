@@ -118,7 +118,7 @@ Keep instrumented modules out of DAW search paths and release packages. Use the 
 
 ## CI and packaging
 
-CI runs on pushes to `main`, pull requests against any branch and manual dispatches. CI and release jobs cache the staged VST3 and CLAP SDKs by OS, architecture and the hash of the root `CMakeLists.txt`. Changing an SDK revision invalidates the cache. External actions are pinned to full commit SHAs.
+CI runs on pushes to `main`, pull requests against any branch and manual dispatches. CI and release jobs cache the staged VST3 and CLAP SDKs by OS, architecture and the hash of the root `CMakeLists.txt`. Changing an SDK revision invalidates the cache. External actions are pinned to full commit SHAs. If the Release build, CTest, macOS validation or packaging fails, the check annotation includes an excerpt from the log. Open the failed step for the full output.
 
 CI and release builds use the same [build and test action](../.github/actions/build-and-test/action.yml). Add `-DSOFTLOTUS_BUILD_AUDITION=ON` to include the command-line renderer and its integration tests locally.
 
@@ -146,7 +146,7 @@ Soft Lotus uses GPL-3.0-or-later. Every archive includes the GPL text and `licen
 
 The verifier checks both modules in the Linux and Windows archives. It matches the x86-64 ELF or PE headers to the target and requires the VST3 binary in `Contents/x86_64-linux` or `Contents/x86_64-win` respectively.
 
-Linux packaging requires GNU `readelf` from `binutils`. CMake omits build-time library search paths from the Linux VST3 and CLAP modules. Packaging rejects either module if it contains an ELF `RPATH` or `RUNPATH` entry. The verifier checks the highest GLIBC symbol version required by each shipped module and rejects builds requiring newer than glibc 2.38. Build on a compatible distribution or sysroot if the check fails.
+CI and CD build Linux binaries on Ubuntu 24.04. Before changing the runner, check both plug-ins against the glibc 2.38 baseline. Linux packaging requires GNU `readelf` from `binutils`. CMake omits build-time library search paths from the Linux VST3 and CLAP modules. Packaging rejects either module if it contains an ELF `RPATH` or `RUNPATH` entry. The verifier checks the highest GLIBC symbol version required by each shipped module and rejects builds requiring newer than glibc 2.38. Build on a compatible distribution or sysroot if the check fails.
 
 [TextEntry.cmake](../SoftLotus/TextEntry.cmake) keeps editor text and its undo history in Unicode code points and binds clipboard commands to the current input field. [PresetParser.cmake](../SoftLotus/PresetParser.cmake) checks incomplete end tags and numeric character references in a build-tree copy of WDL's XML reader.
 
@@ -213,7 +213,7 @@ Build the `softlotus-hall-transitions` target and run the executable from the bu
 
 Build and run `softlotus-stability` for an offline stress test. It interleaves three stereo DSP instances for ten minutes of audio each at 48 and 96 kHz, switches all six sounds, varies block lengths and automates pre-delay, feedback and modulation depth. It checks for non-finite samples, peaks above unity and completely silent instances.
 
-The Shimmer path interpolates four octave voices together using SSE2 or NEON. Reverb uses the same branchless interpolation for fractional reflection and modulation taps. Other targets use scalar interpolation. Compare renders on the same architecture and compiler, especially during changes to Shimmer and pre-delay.
+The Shimmer path interpolates four octave voices together using SSE2 or NEON. Reverb uses the same branchless interpolation for fractional reflection and modulation taps. Output Mix uses the same interpolation for a single float sample and a full tile. The DSP and its header templates disable automatic multiply-add contraction on GCC and Clang so processing a partial tile preserves the same rounding. Targets without SSE2 or NEON use scalar interpolation. Compare renders on the same architecture and compiler, especially during changes to Shimmer and pre-delay.
 
 The commands below use the executable built by `softlotus-benchmark-run`. For multi-configuration generators, use `build/core/Release/softlotus-benchmark` on macOS or Linux and `build/core/Release/softlotus-benchmark.exe` on Windows. Keep the output paths unchanged.
 

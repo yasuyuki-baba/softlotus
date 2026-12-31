@@ -27,6 +27,11 @@ add_library(softlotus-dsp STATIC dsp/EffectChain.cpp
   dsp/effects/Choir.cpp
   dsp/effects/Symphonic.cpp)
 target_compile_features(softlotus-dsp PUBLIC cxx_std_20)
+# A host block can switch between tiled and single-sample processing. Keep
+# multiply/add rounding identical in the kernels and their header templates.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+  target_compile_options(softlotus-dsp PUBLIC "$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-ffp-contract=off>")
+endif()
 softlotus_enable_warnings(softlotus-dsp)
 option(SOFTLOTUS_FORCE_SOFTWARE_FLUSH "Exercise software denormal handling even on CPUs with hardware flushing" OFF)
 if(SOFTLOTUS_FORCE_SOFTWARE_FLUSH)

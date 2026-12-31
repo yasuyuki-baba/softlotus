@@ -2,6 +2,11 @@
 
 #include "../UserPresets.h"
 #include <cstdint>
+#if defined AU_API
+#include <CoreFoundation/CoreFoundation.h>
+#include <memory>
+#include <type_traits>
+#endif
 
 namespace softlotus::state
 {
@@ -27,10 +32,18 @@ struct Session
     UserPreset user;
     Sound other;
     bool playingB = false;
+#if defined AU_API
+    // A host-assigned name belongs to AU ClassInfo, outside the XML and preset library.
+    std::shared_ptr<std::remove_pointer_t<CFStringRef>> auName {};
+#endif
 
     Selection selection() const { return { slot, user, playingB }; }
     bool samePreset (const Session& otherSession) const
     {
+#if defined AU_API
+        if (auName || otherSession.auName)
+            return auName && otherSession.auName && CFEqual (auName.get(), otherSession.auName.get());
+#endif
         return slot == otherSession.slot && user.name == otherSession.user.name;
     }
 };

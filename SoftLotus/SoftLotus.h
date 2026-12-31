@@ -65,6 +65,7 @@ public:
 #elif defined AU_API
     double GetAUTailTime() const override;
     AUPreset GetAUPreset() const override;
+    OSStatus SetAUCustomPreset (CFStringRef name) override;
     void OnIdle() override;
     void OnPresetsModified() override;
     OSStatus SetState (CFPropertyListRef state) override;
