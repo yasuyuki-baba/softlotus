@@ -72,11 +72,15 @@ runs:
 
     - name: Build Release
       shell: bash
-      run: cmake --build build/native --config Release --parallel 4
+      run: >-
+        bash .github/actions/build-and-test/check.sh "Release build failed"
+        cmake --build build/native --config Release --parallel 4
 
     - name: Run tests
       shell: bash
-      run: bash .github/actions/build-and-test/check.sh "CTest failed" ctest --test-dir build/native -C Release --output-on-failure --no-tests=error
+      run: >-
+        bash .github/actions/build-and-test/check.sh "CTest failed"
+        ctest --test-dir build/native -C Release --output-on-failure --no-tests=error
 
     - name: Validate macOS VST3 and Audio Unit with temporary preset libraries
       if: runner.os == 'macOS'

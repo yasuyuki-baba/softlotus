@@ -12,7 +12,7 @@ else
   status=$?
 fi
 
-details=$(grep -iE -C 5 'fail|error|exception|timeout|invalid|unexpected' "$log" || tail -n 40 "$log")
+details=$(grep -iE -C 5 '(^|[[:space:]*:])(fail|error|exception|timeout|invalid|unexpected)' "$log" || tail -n 40 "$log")
 details=${details:0:12000}
 details=${details//%/%25}
 details=${details//$'\r'/%0D}

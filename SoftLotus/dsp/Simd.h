@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #if defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2) || defined(__SSE2__)
 #define SOFTLOTUS_HAS_SIMD4 1
 #include <emmintrin.h>
@@ -180,3 +182,17 @@ inline Floats interpolate (Floats first, Floats second, Floats fraction)
 #else
 #define SOFTLOTUS_HAS_SIMD4 0
 #endif
+
+namespace softlotus::simd
+{
+// Reuse the same interpolation for single samples and whole tiles. Some
+// standard libraries explicitly fuse the multiply and add in std::lerp.
+inline float interpolateSample (float a, float b, float t)
+{
+#if SOFTLOTUS_HAS_SIMD4
+    return interpolate (Floats { a, a, a, a }, Floats { b, b, b, b }, Floats { t, t, t, t })[0];
+#else
+    return std::lerp (a, b, t);
+#endif
+}
+}

@@ -21,6 +21,8 @@ void testFractionalTapLanes()
         const auto result = interpolate (first, second, fraction);
         for (int i = 0; i < 4; ++i)
         {
+            expect (result[i] == interpolateSample (first[i], second[i], fraction[i]),
+                    "Single-sample interpolation differs from a tiled lane");
             const auto scalar = std::lerp (first[i], second[i], fraction[i]);
             const auto tolerance = step == 0 || step == 1024 ? 0.f : std::numeric_limits<float>::epsilon();
             expect (std::abs (result[i] - scalar) <= tolerance, "SIMD fractional tap disagrees with scalar interpolation");
