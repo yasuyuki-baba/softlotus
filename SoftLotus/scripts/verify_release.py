@@ -62,7 +62,7 @@ def check_linux_binary(binary):
     print(f"{binary.name} requires glibc {label}")
 
 
-def verify_archive(path, platform, presets, version, output):
+def verify_archive(path, platform, presets, version, output, signed_payload=None):
     font = (RESOURCES / "fonts/Roboto-Regular.ttf").read_bytes()
     font_license = RESOURCES / "fonts/LICENSE-Roboto.txt"
     generated = output.parent / "SoftLotus/generated"
@@ -95,7 +95,7 @@ def verify_archive(path, platform, presets, version, output):
 
         def check_binary(name):
             data = read(name)
-            if data != (output / name).read_bytes():
+            if data != ((signed_payload or output) / name).read_bytes():
                 raise ValueError(f"Binary differs from build: {name}")
             if platform in ("Linux", "Windows"):
                 check_x86_64(name, data, platform)
@@ -148,7 +148,12 @@ def verify_archive(path, platform, presets, version, output):
                 check_font(f"{contents}/Resources/Roboto-Regular.ttf")
                 check_copy(f"{contents}/Resources/LICENSE-Roboto.txt", font_license)
                 # Signing and bundle metadata vary by generator.
-                checked.update((f"{contents}/PkgInfo", f"{contents}/_CodeSignature/CodeResources"))
+                checked.add(f"{contents}/PkgInfo")
+                signature = f"{contents}/_CodeSignature/CodeResources"
+                if signed_payload is not None:
+                    check_copy(signature, signed_payload / signature)
+                else:
+                    checked.add(signature)
         else:
             check_binary("SoftLotus.clap")
             suffix = "linux/SoftLotus.so" if platform == "Linux" else "win/SoftLotus.vst3"
@@ -195,10 +200,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=("Linux", "macOS", "Windows"))
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--signed-payload", type=Path)
     args = parser.parse_args()
+    if args.signed_payload is not None and args.platform != "macOS":
+        parser.error("--signed-payload is only supported on macOS")
     version = configured_version()
     verify_archive(args.archive, args.platform, Path("SoftLotus/resources/presets"),
-                   version, Path("build/native/out"))
+                   version, Path("build/native/out"), args.signed_payload)
 
 
 if __name__ == "__main__":

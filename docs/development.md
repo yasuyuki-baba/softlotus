@@ -138,7 +138,19 @@ After a native Release build, run `bash SoftLotus/scripts/package-release.sh Lin
 - Windows uses Git Bash and Inno Setup 6.3 or later. Put `ISCC.exe` on PATH or use the default Inno Setup 6 location. The ZIP contains an x64 installer with selectable VST3 and CLAP components.
 - Linux ships the manual tarball only. Copy the VST3 bundle to `~/.vst3/` and the CLAP file and resource directory to `~/.clap/`.
 
-The macOS plug-in bundles use ad hoc signing by default. Installers are unsigned. No signing credentials are required. Test installation, upgrades and removal on clean systems before publishing.
+### macOS signing and notarization
+
+Local builds, pull requests and ordinary manual CI builds use ad hoc plug-in signatures and unsigned installers. No signing credentials are required for them.
+
+Set up the `macos-signing` environment in this repository. Restrict deployments to trusted `main` and release tags, and restrict creation of `v*` tags to trusted release maintainers. Do not add these credentials as repository-wide secrets.
+
+- Set `APPLE_TEAM_ID` as an environment variable.
+- Add `APPLE_SIGNING_P12_BASE64` (base64 of the password-protected PKCS#12 containing both Developer ID Application and Developer ID Installer identities and their private keys) and `APPLE_SIGNING_P12_PASSWORD` as environment secrets.
+- Add `APPLE_NOTARY_EMAIL` and `APPLE_NOTARY_PASSWORD` (the Apple Account app-specific password) as environment secrets.
+
+From `main`, run **CD Release** with **Sign and notarize a macOS candidate from main without publishing a release** selected. Select the artifact option only if you want to download the candidate. No tag or GitHub Release is created. The signing job runs on a GitHub-hosted Mac and removes its temporary keychain after packaging. It signs the three staged plug-ins, the product package and the disk image, then submits the disk image to Apple. It verifies the stapled ticket and recomputes the DMG checksum before uploading anything.
+
+A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing.
 
 All platforms also provide a manual tarball. The script stages the bundles, notices and guide in a temporary directory under `dist/`. Check the archive and checksum in `dist/` using the [installation guide](INSTALL.md). Every archive includes this guide.
 
