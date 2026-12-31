@@ -26,6 +26,8 @@ If macOS cannot verify the developer during a scan, check the release source and
 
 ## Windows
 
+Use a DAW that can load x64 Windows plug-ins. The editor needs a graphics driver that supports OpenGL 2.0 or later and the `GL_ARB_framebuffer_object` extension.
+
 Extract `soft-lotus-reverb-Windows.zip` and run `SoftLotus-Setup.exe` as administrator. Choose **Custom** to select individual formats. The installer uses the 64-bit Common Files directories below.
 
 For manual installation, paste the destination into File Explorer. Windows may ask for administrator permission to copy into Common Files.
@@ -82,6 +84,6 @@ Save the matching `.sha256` file next to the download. For manual archives, subs
 
 ## License and source
 
-Soft Lotus Reverb is distributed under the GNU General Public License, version 3 or later, without warranty. See `licenses/GPL-3.0.txt` for the terms and `licenses/SoftLotus.txt` for the matching source and build instructions. Keep the third-party notices in `licenses/` with the distribution.
+Soft Lotus Reverb is distributed under the GNU General Public License, version 3 or later, without warranty. See `licenses/GPL-3.0.txt` for the terms. For tagged releases, `licenses/SoftLotus.txt` includes the command to download the matching source and build scripts. For untagged builds, request the exact source from the distributor. Keep the third-party notices in `licenses/` with the distribution.
 
 VST is a registered trademark of Steinberg Media Technologies GmbH.

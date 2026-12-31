@@ -72,7 +72,7 @@ def check_linux_binary(binary):
     print(f"{binary.name} requires glibc {label}")
 
 
-def verify_archive(path, platform, presets, version, output, signed_payload=None):
+def verify_archive(path, platform, presets, version, output, signed_payload=None, *, tagged=False):
     fonts = {f"{family}-Regular.ttf": (RESOURCES / f"fonts/{family}-Regular.ttf").read_bytes()
              for family in ("Roboto", "MPLUS1p")}
     font_licenses = [RESOURCES / f"fonts/LICENSE-{family}.txt" for family in ("Roboto", "MPLUS1p")]
@@ -153,8 +153,13 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
         for notice in ("iPlug2", "VST3", "CLAP", "CLAP-helpers", "SoftLotus"):
             check_copy(f"licenses/{notice}.txt", generated / f"{notice}.txt")
         grant = read("licenses/SoftLotus.txt")
-        if b"GPL-3.0-or-later" not in grant or f"--branch v{version} ".encode() not in grant:
-            raise ValueError("Missing license grant or matching source reference")
+        if b"GPL-3.0-or-later" not in grant:
+            raise ValueError("Missing license grant")
+        if tagged:
+            if f"git clone --branch v{version} --recurse-submodules ".encode() not in grant:
+                raise ValueError("Missing matching release tag in source instructions")
+        elif b"git clone" in grant or b"ask the distributor for the exact source" not in grant:
+            raise ValueError("Expected source instructions for an untagged build")
         if any(VST_CREDIT.encode() not in data or "VST®".encode() not in data for data in (guide, grant)):
             raise ValueError("Missing VST trademark notice")
         if platform == "macOS":
@@ -245,7 +250,8 @@ def main():
         parser.error("--signed-payload is only supported on macOS")
     version = configured_version()
     verify_archive(args.archive, args.platform, Path("SoftLotus/resources/presets"),
-                   version, Path("build/native/out"), args.signed_payload)
+                   version, Path("build/native/out"), args.signed_payload,
+                   tagged=os.getenv("GITHUB_REF_TYPE") == "tag")
 
 
 if __name__ == "__main__":

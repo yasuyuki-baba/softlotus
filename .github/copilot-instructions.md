@@ -20,12 +20,12 @@ Read `docs/requirements.md` and `docs/roadmap.md` before making implementation, 
 
 ## DSP design
 
-The default route is `Input -> Pre-emphasis -> Compressor -> EQ -> Chain PreDelay -> Reverb -> Stereo Delay -> Symphonic -> De-emphasis -> Peak Limiter -> Output Mix`. Also test reverse and parallel routing and both modulation positions. Preserve the dry input for the final mix. Protect the feedback path against oscillation and clipping. Avoid redundant calculations during real-time processing.
+The default route is `Input -> Pre-emphasis -> Compressor -> EQ -> Chain PreDelay -> Reverb -> Stereo Delay -> Symphonic -> De-emphasis -> Stereo Reflections -> Peak Limiter -> Output Mix`. Also test reverse and parallel routing and both modulation positions. Preserve the dry input for the final mix. Protect the feedback path against oscillation and clipping. Avoid redundant calculations during real-time processing.
 
 ## Quality criteria
 
 - Verify stable behavior at 48 and 96 kHz. Parameter changes must avoid clicks and sudden level jumps.
-- Address noise, denormals and internal clipping. Handle NaN and infinity, cap and soft-clip feedback, and protect output at -0.5 dBFS.
+- Address noise, denormals and internal clipping. Handle NaN and infinity, cap and soft-clip feedback, and limit the processed signal to -0.5 dBFS before Output Mix.
 - Keep added latency at zero samples and report the audible tail separately.
 - For one instance at a 256-sample buffer, target average/P99 CPU of 5%/8% at 48 kHz and 9%/14% at 96 kHz. Track the maximum and investigate missed deadlines separately.
 

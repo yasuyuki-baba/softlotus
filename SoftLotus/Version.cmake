@@ -20,6 +20,18 @@ set(SOFTLOTUS_VERSION_HEX "0x${zeros}${hex}")
 
 set(SOFTLOTUS_GENERATED "${CMAKE_BINARY_DIR}/SoftLotus/generated")
 configure_file("${CMAKE_CURRENT_LIST_DIR}/Version.h.in" "${SOFTLOTUS_GENERATED}/SoftLotusVersion.h" @ONLY)
+# A locally configured version number alone does not identify a release tag.
+if("$ENV{GITHUB_REF_TYPE}" STREQUAL "tag" AND "$ENV{GITHUB_REF_NAME}" STREQUAL "v${SOFTLOTUS_VERSION}")
+  set(SOFTLOTUS_SOURCE_INSTRUCTIONS
+"To obtain this release's source, build scripts and pinned iPlug2 submodule, run
+
+git clone --branch v${SOFTLOTUS_VERSION} --recurse-submodules https://github.com/yasuyuki-baba/softlotus.git")
+else()
+  set(SOFTLOTUS_SOURCE_INSTRUCTIONS
+"For this untagged build, ask the distributor for the exact source, including
+local changes, build scripts and the pinned iPlug2 submodule.")
+endif()
+configure_file("${CMAKE_CURRENT_LIST_DIR}/resources/SoftLotus.txt.in" "${SOFTLOTUS_GENERATED}/SoftLotus.txt" @ONLY)
 foreach(format IN ITEMS AU CLAP VST3 macOS)
   set(plist "SoftLotus-${format}-Info.plist")
   configure_file("${CMAKE_CURRENT_LIST_DIR}/resources/${plist}.in" "${SOFTLOTUS_GENERATED}/${plist}" @ONLY)
