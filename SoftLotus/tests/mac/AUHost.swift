@@ -23,12 +23,7 @@ struct AUHost {
             try await checkParameters(node.auAudioUnit)
             step = "A/B session and invalid state"
             try await checkComparison(node.auAudioUnit)
-            for (inputs, outputs) in [(2, 2), (1, 2), (1, 1)] {
-                _ = try AUv3Checks.checkAudio(node, inputs: inputs, outputs: outputs, bypass: true) {
-                    step = "Bypass - " + $0
-                }
-            }
-            print("Verified parameter text, tail changes, A/B recall, malformed state rejection and dry bypass")
+            print("Verified parameter text, tail changes, A/B recall, and malformed state rejection")
         } catch {
             print("::error::AUv3 \(step) failed - \(error as NSError)")
             exit(1)

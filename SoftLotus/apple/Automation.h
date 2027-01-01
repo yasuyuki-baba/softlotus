@@ -10,7 +10,7 @@ void SoftLotus::processAUBlock (iplug::sample** inputs, iplug::sample** outputs,
     const auto renderTo = [&] (int end) {
         if (end <= start) return;
         dsp.setFXParameters (audioParameters.fx, bpm);
-        renderSpan (inputs, outputs, start, end - start);
+        renderHostSpan (inputs, outputs, start, end - start, GetBypassed());
         start = end;
     };
 

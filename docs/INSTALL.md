@@ -22,7 +22,7 @@ For a manual installation in Finder, choose **Go > Go to Folder** and paste the 
 
 Open `SoftLotus.app` once to register its extension. Keep the app in place and rescan in a host with AUv3 support. The app can stay closed while you use the effect in your DAW.
 
-**Upgrading from AUv2** — The installer leaves older copies in place. Before using AUv3, move any `SoftLotus.component` out of `~/Library/Audio/Plug-Ins/Components/` and `/Library/Audio/Plug-Ins/Components/` to avoid duplicate registrations. Existing AUv2 sessions have no automatic migration.
+**Upgrading from AUv2** - The installer leaves older copies in place. Before using AUv3, move any `SoftLotus.component` out of `~/Library/Audio/Plug-Ins/Components/` and `/Library/Audio/Plug-Ins/Components/` to avoid duplicate registrations. Existing AUv2 sessions have no automatic migration.
 
 If macOS cannot verify the developer during a scan, check the release source and [verify the download](#verify-a-download). For a build you trust, look for the blocked plug-in under **System Settings > Privacy & Security** (macOS 12 uses **System Preferences > Security & Privacy > General**). If macOS offers **Open Anyway** for that plug-in, approve it and rescan in your DAW. Keep Gatekeeper enabled. Stop if macOS reports malware or damage.
 

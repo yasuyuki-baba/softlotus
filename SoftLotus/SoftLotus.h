@@ -124,7 +124,6 @@ private:
     std::atomic<bool> vstBypass { false };
     Steinberg::Vst::IParameterChanges* vstChanges = nullptr; // Borrowed during process() only.
     void processVstBlock (iplug::sample** inputs, iplug::sample** outputs, int frames, double bpm);
-    void renderVstSpan (iplug::sample** inputs, iplug::sample** outputs, int start, int length, bool bypass);
     void OnIdle() override;
     void OnHostIdentified() override;
     void syncControllerValues();
@@ -185,6 +184,9 @@ private:
 #endif
 #if defined VST3_API || defined CLAP_API || defined AUv3_API
     struct AutomationBuffer;
+#if defined VST3_API || defined AUv3_API
+    void renderHostSpan (iplug::sample** inputs, iplug::sample** outputs, int start, int length, bool bypass);
+#endif
 #if defined AUv3_API
     void processAUBlock (iplug::sample** inputs, iplug::sample** outputs, int frames, double bpm);
 #endif

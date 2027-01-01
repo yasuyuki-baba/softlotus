@@ -21,11 +21,15 @@
   };
   mParameterTree.implementorStringFromValueCallback = ^NSString* (AUParameter* param, const AUValue* value) {
     IPLUG_AUAUDIOUNIT* unit = weakUnit;
-    if (!unit) return @"";
-    const auto* text = unit->mPlug->GetParamDisplay (param.address, value ? *value : param.value);
-    return [NSString stringWithUTF8String:text];
+    if (!unit || param.address >= static_cast<AUParameterAddress> (unit->mPlug->NParams())) return @"";
+    // A host can request multiple strings concurrently. Keep the formatted
+    // value alive in this callback until NSString has made its own copy.
+    WDL_String text;
+    unit->mPlug->GetParam (int (param.address))->GetDisplay (value ? *value : param.value, false, text);
+    return [NSString stringWithUTF8String:text.Get()];
   };
   mParameterTree.implementorValueFromStringCallback = ^(AUParameter* param, NSString* string) {
     IPLUG_AUAUDIOUNIT* unit = weakUnit;
-    return unit ? unit->mPlug->GetParamStringToValue (param.address, string.UTF8String) : 0.f;
+    if (!unit || param.address >= static_cast<AUParameterAddress> (unit->mPlug->NParams())) return 0.f;
+    return static_cast<AUValue> (unit->mPlug->GetParam (int (param.address))->StringToValue (string.UTF8String));
   };

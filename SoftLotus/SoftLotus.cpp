@@ -447,6 +447,29 @@ void SoftLotus::updateAudioParameter (int id, double plain)
 }
 #endif
 
+#if defined VST3_API || defined AUv3_API
+void SoftLotus::renderHostSpan (sample** inputs, sample** outputs, int start, int length, bool bypass)
+{
+    const int in = NInChansConnected(), out = NOutChansConnected();
+    if (bypass)
+    {
+        // Age the existing tail without feeding the dry signal into it.
+        dsp.process<sample> (nullptr, 0, nullptr, 0, length, audioParameters.core);
+        for (int c = 0; c < out; ++c)
+        {
+            auto* dst = outputs[c] + start;
+            if (!in) std::fill_n (dst, length, sample {});
+            else
+            {
+                const auto* src = inputs[std::min (c, in - 1)] + start;
+                std::transform (src, src + length, dst, [] (sample x) { return std::isfinite (x) ? x : sample {}; });
+            }
+        }
+    }
+    else renderSpan (inputs, outputs, start, length);
+}
+#endif
+
 #if defined AUv3_API
 #include "apple/Automation.h"
 #endif
@@ -635,34 +658,13 @@ void SoftLotus::processVstBlock (sample** inputs, sample** outputs, int frames, 
         {
             automation.flush();
             dsp.setFXParameters (audioParameters.fx, bpm);
-            renderVstSpan (inputs, outputs, start, end - start, block.bypass);
+            renderHostSpan (inputs, outputs, start, end - start, block.bypass);
         }
         start = end;
     } while (start < frames);
     automation.flush();
     block.publish();
     audioParameters.bypass = block.bypass;
-}
-
-void SoftLotus::renderVstSpan (sample** inputs, sample** outputs, int start, int length, bool bypass)
-{
-    const int in = NInChansConnected(), out = NOutChansConnected();
-    if (bypass)
-    {
-        // Age the existing tail without feeding the dry signal into it.
-        dsp.process<sample> (nullptr, 0, nullptr, 0, length, audioParameters.core);
-        for (int c = 0; c < out; ++c)
-        {
-            auto* dst = outputs[c] + start;
-            if (!in) std::fill_n (dst, length, sample {});
-            else
-            {
-                const auto* src = inputs[std::min (c, in - 1)] + start;
-                std::transform (src, src + length, dst, [] (sample x) { return std::isfinite (x) ? x : sample {}; });
-            }
-        }
-    }
-    else renderSpan (inputs, outputs, start, length);
 }
 
 Steinberg::tresult PLUGIN_API SoftLotus::setBusArrangements (Steinberg::Vst::SpeakerArrangement* inputs,
@@ -969,7 +971,7 @@ void SoftLotus::ProcessBlock (sample** inputs, sample** outputs, int frames)
     }
 #else
 #if defined AUv3_API
-    if (auEvents)
+    if (auEvents || GetBypassed())
         processAUBlock (inputs, outputs, frames, bpm);
     else
 #elif defined VST3_API

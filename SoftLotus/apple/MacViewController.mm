@@ -44,8 +44,9 @@
 - (void)viewDidDisappear
 {
     NSScrollView* viewport = (NSScrollView*)self.view;
-    viewport.documentView = nil;
+    // The canvas calls the delegate back when removed. Enter its close guard first.
     [self.unit closeWindow];
+    viewport.documentView = nil;
     [super viewDidDisappear];
 }
 @end

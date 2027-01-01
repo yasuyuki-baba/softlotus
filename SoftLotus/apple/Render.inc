@@ -68,8 +68,8 @@
 
         // A silent input can still have an audible delay or reverb tail.
         if (flags) *flags &= ~kAudioUnitRenderAction_OutputIsSilence;
+        plug->SetBypassed (bypassed->load (std::memory_order_relaxed));
         plug->ProcessWithEvents (timestamp, frames, events, info);
-        if (bypassed->load (std::memory_order_relaxed)) plug->OutputDry (frames);
         return noErr;
     };
 }

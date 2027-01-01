@@ -28,7 +28,7 @@ softlotus_replace_exact(header 1 "  void InformHostOfPresetChange() override {};
   void DirtyParametersFromUI() override;
   void OnRestoreState() override;
   void RunIdleTimer() { OnTimer(); }
-  void OutputDry(uint32_t frames) { PassThroughBuffers(0.f, frames); }
+  using IPlugProcessor::SetBypassed;
   virtual double GetAUTailTime() const = 0;
   virtual AUPreset GetAUPreset() const = 0;
   virtual OSStatus SetAUCustomPreset(CFStringRef name) = 0;

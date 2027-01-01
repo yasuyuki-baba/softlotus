@@ -37,10 +37,12 @@ struct SoftLotus
 
     enum class Edit { none, knob, restore } edit = Edit::none;
     std::array<float, 8> samples {};
-    void renderSpan (double**, double**, int start, int length)
+    bool bypassed = false;
+    bool GetBypassed() const { return bypassed; }
+    void renderHostSpan (double**, double**, int start, int length, bool bypass)
     {
         const auto& values = audioParameters.core;
-        std::fill_n (samples.begin() + start, length, values[0] + values[1]);
+        std::fill_n (samples.begin() + start, length, bypass ? 0.f : values[0] + values[1]);
         if (start != 0) return;
         if (edit == Edit::knob)
             batch.editOne (0, [&] { params[0].Set (8.); });
@@ -60,17 +62,20 @@ struct SoftLotus
 int main()
 {
     using Edit = SoftLotus::Edit;
-    const auto check = [] (Edit edit, double first, double second, uint64_t dirty) {
+    const auto check = [] (Edit edit, double first, double second, uint64_t dirty, bool bypass = false) {
         SoftLotus plugin;
         plugin.edit = edit;
+        plugin.bypassed = bypass;
         plugin.processAUBlock (nullptr, nullptr, 8, 120.);
         // Both points at frame 3 take effect before that sample. An editor
         // change affects publication, never the snapshot being rendered.
-        return plugin.samples == std::array<float, 8> { 3, 3, 3, 11, 11, 11, 15, 15 }
+        const std::array<float, 8> wet { 3, 3, 3, 11, 11, 11, 15, 15 };
+        return plugin.samples == (bypass ? std::array<float, 8> {} : wet)
             && plugin.params[0].value == first && plugin.params[1].value == second
             && plugin.pendingControls.load() == dirty;
     };
-    if (!check (Edit::none, 9, 6, 3) || !check (Edit::knob, 8, 6, 2) || !check (Edit::restore, 4, 7, 0))
+    if (!check (Edit::none, 9, 6, 3) || !check (Edit::knob, 8, 6, 2) || !check (Edit::restore, 4, 7, 0)
+        || !check (Edit::none, 9, 6, 3, true))
     {
         std::cerr << "AUv3 event offset or editor publication mismatch\n";
         return 1;

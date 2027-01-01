@@ -64,6 +64,13 @@ enum AUv3Checks {
             let peaks = try checkAudio(node, inputs: inputs, outputs: outputs, progress: progress)
             summary.append("\(layout) wet peaks \(peaks)")
         }
+        for (inputs, outputs) in [(2, 2), (1, 2), (1, 1)] {
+            _ = try checkAudio(node, inputs: inputs, outputs: outputs, bypass: true) {
+                progress("Bypass - " + $0)
+            }
+        }
+        au.shouldBypassEffect = false
+        summary.append("Dry bypass verified in all three layouts")
         return summary.joined(separator: ", ")
     }
 
