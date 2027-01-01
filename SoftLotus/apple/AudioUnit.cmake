@@ -40,7 +40,7 @@ protected:
 public:]=])
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/IPlugAUv3.h"
   CONTENT "// Adapted by Soft Lotus from iPlug2 IPlug/AUv3/IPlugAUv3.h.\n#include <AudioToolbox/AudioToolbox.h>\n@header@" @ONLY)
-target_include_directories(iPlug2::AUv3iOS BEFORE INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(${au_sdk} BEFORE INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
 
 function(softlotus_adapt_au_bridge variable)
   set(result "${${variable}}")
@@ -105,5 +105,5 @@ function(softlotus_adapt_au_unit variable)
   set(${variable} "#include <atomic>\n#include <cmath>\n#include <climits>\n${result}" PARENT_SCOPE)
 endfunction()
 
-softlotus_adapt_source(iPlug2::AUv3iOS IPlug/AUv3/IPlugAUv3.mm softlotus_adapt_au_bridge)
-softlotus_adapt_source(iPlug2::AUv3iOS IPlug/AUv3/IPlugAUAudioUnit.mm softlotus_adapt_au_unit)
+softlotus_adapt_source(${au_sdk} IPlug/AUv3/IPlugAUv3.mm softlotus_adapt_au_bridge)
+softlotus_adapt_source(${au_sdk} IPlug/AUv3/IPlugAUAudioUnit.mm softlotus_adapt_au_unit)

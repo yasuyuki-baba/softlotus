@@ -1,53 +1,61 @@
 #!/bin/bash
+# Exercise the same embedded AUv3 the app and external hosts discover. Register
+# the build in place, without copying, replacing or re-signing any user files.
 set -euo pipefail
+app=${1:?Expected path to SoftLotus.app}
+mode=${2:?Expected --probe or --auval}
+tool=${3:?Expected path to the host test or auval}
+unit="$app/Contents/PlugIns/SoftLotusUnit.appex"
+id=io.github.yasuyuki-baba.SoftLotus.AUv3
+lsregister=${LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}
 
-bundle=$1
-auval=$2
-pluginval=$3
-type=$4
-subtype=$5
-manufacturer=$6
-folder="${HOME:?}/Library/Audio/Plug-Ins/Components"
-component="$folder/SoftLotus.component"
-
-# auval identifies a component by its codes, so any other installation is ambiguous.
-for existing in "$component" /Library/Audio/Plug-Ins/Components/SoftLotus.component; do
-  if [[ -e "$existing" || -L "$existing" ]]; then
-    echo "Cannot validate with an existing Audio Unit at $existing" >&2
-    exit 1
-  fi
-done
-
-registered() {
-  "$auval" -a | awk -v type="$type" -v subtype="$subtype" -v manufacturer="$manufacturer" \
-    '$1 == type && $2 == subtype && $3 == manufacturer { found = 1 } END { exit !found }'
+fail() {
+  echo "::error::$*" >&2
+  exit 1
 }
 
-if registered; then
-  echo "Another Audio Unit is registered as $type $subtype $manufacturer" >&2
-  exit 1
+[[ "$mode" == --probe || "$mode" == --auval ]] || fail "Expected --probe or --auval"
+[[ -d "$unit" ]] || fail "Missing AUv3 extension at $unit"
+codesign --verify --deep --strict "$app"
+
+# AU hosts select by component codes. Fail on ambiguity instead of changing
+# a user's selected version or testing an older, already installed extension.
+for folder in /Library/Audio/Plug-Ins/Components "$HOME/Library/Audio/Plug-Ins/Components"; do
+  [[ ! -e "$folder/SoftLotus.component" ]] || fail "An existing component in $folder uses the same AU codes"
+done
+
+registrations() {
+  pluginkit -m -A -D -v -i "$id" | awk 'index($0, ".appex")'
+}
+
+existing=$(registrations)
+if [[ -n "$existing" ]]; then
+  while IFS= read -r entry; do
+    [[ "$entry" == *"$unit" ]] || fail "Another version of $id is registered. Use a clean test account."
+  done <<< "$existing"
+else
+  cleanup() {
+    pluginkit -r "$unit" || echo "::warning::Could not unregister $unit"
+    "$lsregister" -u "$app" || echo "::warning::Could not unregister $app"
+  }
+  trap cleanup EXIT
+  trap 'exit 1' HUP INT TERM
+  "$lsregister" -f "$app"
+  pluginkit -a "$unit"
 fi
 
-# Only remove the directory created by this invocation. Never re-sign a validation copy.
-codesign --verify --strict "$bundle"
-mkdir -p "$folder"
-mkdir "$component"
-trap 'rm -rf "$component"' EXIT
-trap 'exit 1' HUP INT TERM
-cp -R "$bundle/." "$component/"
-diff -qr "$bundle" "$component"
-codesign --verify --strict "$component"
-
-# Allow the registrar to notice the new component.
-touch "$component"
-for ((attempt = 1; attempt <= 10; ++attempt)); do
-  if registered; then
-    break
+for ((attempt = 1; attempt <= 30; ++attempt)); do
+  registered=$(registrations)
+  if [[ "$registered" == *"$unit"* ]]; then
+    if [[ "$mode" == --probe ]]; then
+      "$tool"
+      exit 0
+    fi
+    if "$tool" -a | awk '$1 == "aufx" && $2 == "Slts" && $3 == "BABA" { found = 1 } END { exit !found }'; then
+      "$tool" -v aufx Slts BABA
+      exit 0
+    fi
   fi
   sleep 1
 done
-
-echo "Validating Audio Unit with auval"
-"$auval" -v "$type" "$subtype" "$manufacturer"
-echo "Validating Audio Unit with pluginval"
-"$pluginval" --validate "$component" --strictness-level 5 --skip-gui-tests --timeout-ms 120000
+fail "Timed out waiting for $id at $unit"

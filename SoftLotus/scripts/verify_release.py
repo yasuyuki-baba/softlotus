@@ -17,6 +17,31 @@ RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 PROJECT = RESOURCES.parents[1]
 VST_CREDIT = "VST is a registered trademark of Steinberg Media Technologies GmbH."
 DEPENDENCY_NOTICES_SHA256 = "31c0e67f3a7ae56b356efb12f648f856d8506260283c3d0f58dd35a0fd6def3d"
+MAC_APP = "SoftLotus.app/Contents"
+MAC_UNIT = f"{MAC_APP}/PlugIns/SoftLotusUnit.appex/Contents"
+
+
+def check_auv3_bundle(info, unit, version):
+    app_id = "io.github.yasuyuki-baba.SoftLotus"
+    if (info.get("CFBundleIdentifier") != app_id + (".AUv3" if unit else "")
+            or info.get("CFBundlePackageType") != ("XPC!" if unit else "APPL")
+            or info.get("CFBundleExecutable") != ("SoftLotusUnit" if unit else "SoftLotus")):
+        raise ValueError("Incorrect macOS app or AUv3 bundle identity")
+    if not unit:
+        if info.get("CFBundleIconFile") != "SoftLotus.icns":
+            raise ValueError("Incorrect standalone app icon")
+        if not info.get("NSMicrophoneUsageDescription") or "NSExtension" in info:
+            raise ValueError("Incorrect standalone app permissions or extension metadata")
+        return
+    extension = info.get("NSExtension", {})
+    if ("NSMicrophoneUsageDescription" in info
+            or extension.get("NSExtensionPointIdentifier") != "com.apple.AudioUnit-UI"
+            or extension.get("NSExtensionPrincipalClass") != "SoftLotusViewController"):
+        raise ValueError("Incorrect AUv3 extension metadata")
+    components = extension.get("NSExtensionAttributes", {}).get("AudioComponents", [])
+    expected = {"type": "aufx", "manufacturer": "BABA", "subtype": "Slts", "version": packed_version(version)}
+    if len(components) != 1 or any(components[0].get(k) != v for k, v in expected.items()):
+        raise ValueError("Incorrect AUv3 effect identity or version")
 
 
 def check_dependency_notices(data):
@@ -116,15 +141,16 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
                 raise ValueError(f"File differs from source: {name}")
             return data
 
-        def check_fonts(root):
+        def check_fonts(root, *, include_licenses=True):
             prefix = f"{root}/ttf" if platform == "Linux" else root
             notices = f"{root}/txt" if platform == "Linux" else root
             if platform != "Windows":
                 for filename, font in fonts.items():
                     if read(f"{prefix}/{filename}") != font:
                         raise ValueError(f"Font differs from source: {prefix}/{filename}")
-            for notice in font_licenses:
-                check_copy(f"{notices}/{notice.name}", notice)
+            if include_licenses:
+                for notice in font_licenses:
+                    check_copy(f"{notices}/{notice.name}", notice)
 
         def check_binary(name):
             binaries.add(name)
@@ -176,22 +202,18 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
                 raise ValueError(f"Preset differs from version {version} of the source: {name}")
 
         if platform == "macOS":
-            for ext in ("vst3", "clap", "component"):
-                contents = f"SoftLotus.{ext}/Contents"
+            for contents in ("SoftLotus.vst3/Contents", "SoftLotus.clap/Contents", MAC_UNIT, MAC_APP):
                 info = plistlib.loads(read(f"{contents}/Info.plist"))
                 for key in ("CFBundleVersion", "CFBundleShortVersionString"):
                     if info.get(key) != version:
                         raise ValueError(f"Expected {key} {version} in {contents}")
                 if info.get("LSMinimumSystemVersion") != "12.0":
                     raise ValueError(f"Expected macOS 12.0 in {contents}")
-                if ext == "component":
-                    encoded = packed_version(version)
-                    component, = info.get("AudioComponents", [])
-                    if (component.get("version") != encoded
-                            or info.get("AudioUnit Version") != f"0x{encoded:08x}"):
-                        raise ValueError(f"Expected Audio Unit version {version}")
-                check_binary(f"{contents}/MacOS/SoftLotus")
-                check_fonts(f"{contents}/Resources")
+                if contents in (MAC_UNIT, MAC_APP):
+                    check_auv3_bundle(info, contents == MAC_UNIT, version)
+                executable = "SoftLotusUnit" if contents == MAC_UNIT else "SoftLotus"
+                check_binary(f"{contents}/MacOS/{executable}")
+                check_fonts(f"{contents}/Resources", include_licenses=contents not in (MAC_UNIT, MAC_APP))
                 # Signing and bundle metadata vary by generator.
                 checked.add(f"{contents}/PkgInfo")
                 signature = f"{contents}/_CodeSignature/CodeResources"
@@ -199,6 +221,16 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
                     check_copy(signature, signed_payload / signature)
                 else:
                     checked.add(signature)
+            resources = f"{MAC_APP}/Resources"
+            # Xcode can serialize the manifest as a binary property list.
+            privacy = RESOURCES.parent / "apple/PrivacyInfo.xcprivacy"
+            if plistlib.loads(read(f"{resources}/PrivacyInfo.xcprivacy")) != plistlib.loads(privacy.read_bytes()):
+                raise ValueError("App privacy manifest differs from source")
+            check_copy(f"{resources}/SoftLotus.icns", output / resources / "SoftLotus.icns")
+            for notice in ("GPL-3.0", "SoftLotus", "iPlug2", "iPlug2-dependencies", "MetalNanoVG", "Roboto", "MPLUS1p"):
+                license_name = f"LICENSE-{notice}" if notice in ("Roboto", "MPLUS1p") else notice
+                if read(f"{resources}/notices/{notice}.txt") != read(f"licenses/{license_name}.txt"):
+                    raise ValueError(f"App notice differs from release: {notice}")
         else:
             check_binary("SoftLotus.clap")
             suffix = "linux/SoftLotus.so" if platform == "Linux" else "win/SoftLotus.vst3"

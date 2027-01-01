@@ -94,7 +94,7 @@ bool SoftLotus::stateLoad (const clap_istream* stream) noexcept
     if (_host.canUseParams()) _host.paramsRescan (CLAP_PARAM_RESCAN_VALUES);
     return true;
 }
-#elif defined AU_API || defined AUv3_API
+#elif defined AUv3_API
 OSStatus SoftLotus::SetAUCustomPreset (CFStringRef name)
 {
     // A negative AU preset number labels the current values without recalling a bank slot.
@@ -258,7 +258,7 @@ void SoftLotus::applyState (const softlotus::SoundValues& values, const Session&
 #endif
         session.slot = next.slot;
         session.user = next.user;
-#if defined AU_API || defined AUv3_API
+#if defined AUv3_API
         session.auName = next.auName;
 #endif
         // A factory recall changes only the active side of a comparison.

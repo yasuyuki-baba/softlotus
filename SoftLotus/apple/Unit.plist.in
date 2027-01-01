@@ -8,6 +8,7 @@
     <key>CFBundleShortVersionString</key><string>@SOFTLOTUS_VERSION@</string>
     <key>CFBundleVersion</key><string>@SOFTLOTUS_APP_BUILD@</string>
     <key>CFBundlePackageType</key><string>XPC!</string>
+    @softlotus_mac_min@
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key><string>com.apple.AudioUnit-UI</string>

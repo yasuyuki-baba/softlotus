@@ -49,7 +49,7 @@ static std::optional<double> parseHostValue (const IParam& parameter, const Char
 }
 #endif
 
-#if IPLUG_EDITOR && (defined CLAP_API || defined AU_API || defined AUv3_API)
+#if IPLUG_EDITOR && (defined CLAP_API || defined AUv3_API)
 void SoftLotus::SendParameterValueFromAPI (int id, double, bool)
 {
     // The adapter already updated IParam. Queue only IDs so automation cannot
@@ -198,7 +198,7 @@ SoftLotus::SoftLotus (const InstanceInfo& info)
     readParameters (audioParameters, &audioGeneration);
 #endif
     registerFactoryPresets();
-#if defined AU_API || defined AUv3_API
+#if defined AUv3_API
     notifiedTailSeconds = GetAUTailTime();
 #endif
 
@@ -208,6 +208,8 @@ SoftLotus::SoftLotus (const InstanceInfo& info)
         auto* graphics = MakeGraphics (*this, editorWidth, advancedView ? advancedHeight : basicHeight, PLUG_FPS);
 #ifdef SOFTLOTUS_IPAD
         static_cast<IGraphicsIOS*> (graphics)->SetBundleID (SOFTLOTUS_UNIT_ID);
+#elif defined AUv3_API
+        static_cast<IGraphicsMac*> (graphics)->SetBundleID (SOFTLOTUS_UNIT_ID);
 #endif
         return graphics;
     };
@@ -894,7 +896,7 @@ uint32_t SoftLotus::tailGet() const noexcept
 {
     return currentTail();
 }
-#elif defined AU_API || defined AUv3_API
+#elif defined AUv3_API
 double SoftLotus::GetAUTailTime() const
 {
     const auto rate = GetSampleRate();

@@ -10,9 +10,9 @@ import subprocess
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from verify_release import configured_version, write_checksum
+from verify_release import MAC_UNIT, configured_version, write_checksum
 
-FORMATS = {"component": "Components", "vst3": "VST3", "clap": "CLAP"}
+FORMATS = {"app": "/Applications", "vst3": "/Library/Audio/Plug-Ins/VST3", "clap": "/Library/Audio/Plug-Ins/CLAP"}
 
 
 def distribution(version):
@@ -24,7 +24,7 @@ def distribution(version):
     check = ET.SubElement(root, "volume-check")
     ET.SubElement(ET.SubElement(check, "allowed-os-versions"), "os-version", min="12.0")
     outline = ET.SubElement(root, "choices-outline")
-    titles = {"component": "Audio Unit", "vst3": "VST® 3", "clap": "CLAP"}
+    titles = {"app": "Standalone app and AUv3", "vst3": "VST® 3", "clap": "CLAP"}
     for ext in FORMATS:
         ident = f"io.github.yasuyuki-baba.pkg.SoftLotus.{ext}"
         ET.SubElement(outline, "line", choice=ext)
@@ -35,12 +35,15 @@ def distribution(version):
 
 
 def check_payload_access(root, ext):
-    binary = root / f"SoftLotus.{ext}/Contents/MacOS/SoftLotus"
-    if not binary.is_file():
-        raise ValueError(f"Missing plug-in executable: {binary}")
+    binaries = {root / f"SoftLotus.{ext}/Contents/MacOS/SoftLotus"}
+    if ext == "app":
+        binaries.add(root / MAC_UNIT / "MacOS/SoftLotusUnit")
+    for binary in binaries:
+        if not binary.is_file():
+            raise ValueError(f"Missing bundle executable: {binary}")
     for path in (root, *root.rglob("*")):
         mode = path.stat().st_mode & 0o7777
-        required = 0o755 if path.is_dir() or path == binary else 0o644
+        required = 0o755 if path.is_dir() or path in binaries else 0o644
         if path.is_symlink() or mode != required:
             raise ValueError(f"Unsafe installer permissions {mode:04o}: {path}")
 
@@ -49,7 +52,7 @@ def stage_component(stage, ext):
     root = stage / ext
     bundle = f"SoftLotus.{ext}"
     shutil.copytree(stage / "payload" / bundle, root / bundle)
-    # pkgbuild uses this root for the shared plug-in format directory.
+    # pkgbuild uses this root for the system-wide installation directory.
     root.chmod(0o755)
     check_payload_access(root, ext)
     return root
@@ -64,7 +67,7 @@ def macos(stage, version, signing=None):
     for ref in xml.findall("pkg-ref"):
         ext = Path(ref.text).stem
         root = stage_component(stage, ext)
-        # Keep updates in the system plug-in directory even if a user copy exists.
+        # Keep updates in the system directory even if a user copy exists.
         plist = stage / f"{ext}.plist"
         subprocess.run(["pkgbuild", "--analyze", "--root", root, plist], check=True)
         components = plistlib.loads(plist.read_bytes())
@@ -73,7 +76,7 @@ def macos(stage, version, signing=None):
         plist.write_bytes(plistlib.dumps(components))
         subprocess.run(["pkgbuild", "--root", root, "--component-plist", plist,
                         "--identifier", ref.get("id"), "--version", version,
-                        "--install-location", f"/Library/Audio/Plug-Ins/{FORMATS[ext]}",
+                        "--install-location", FORMATS[ext],
                         stage / ref.text], check=True)
     package = image / "SoftLotus.pkg"
     productbuild = ["productbuild", "--distribution", spec, "--package-path", stage]

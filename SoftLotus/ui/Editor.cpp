@@ -278,7 +278,9 @@ void SoftLotus::configureEditor()
         graphics->AttachGestureRecognizer (EGestureType::DoubleTap);
 #else
         graphics->EnableTooltips (true);
+#ifndef AUv3_API
         graphics->AttachCornerResizer (EUIResizerMode::Size, true);
+#endif
 #endif
         graphics->LoadFont (DEFAULT_FONT, ROBOTO_FN);
 #ifdef IGRAPHICS_NANOVG
@@ -354,6 +356,8 @@ void SoftLotus::configureEditor()
             graphics->GetControlWithTag (diagramTag)->Hide (edit);
 #ifdef SOFTLOTUS_IPAD
             ipad::fit (*graphics, edit);
+#elif defined AUv3_API
+            OnParentWindowResize (hostWidth, hostHeight);
 #else
             const int height = edit ? advancedHeight : basicHeight;
             if (graphics->Height() != height)

@@ -33,12 +33,6 @@
 #define PLUG_MAX_WIDTH 1280
 #define PLUG_MAX_HEIGHT 900
 
-#define AUV2_ENTRY SoftLotus_Entry
-#define AUV2_ENTRY_STR "SoftLotus_Entry"
-#define AUV2_FACTORY SoftLotus_Factory
-#define AUV2_VIEW_CLASS SoftLotus_View
-#define AUV2_VIEW_CLASS_STR "SoftLotus_View"
-
 #define VST3_SUBCATEGORY "Fx|Reverb"
 #define CLAP_DESCRIPTION "A deep stereo reverb with echo and modulation"
 #define CLAP_FEATURES "audio-effect", "reverb", "mono", "stereo"

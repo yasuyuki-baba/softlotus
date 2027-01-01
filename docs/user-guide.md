@@ -6,6 +6,10 @@ For a mono guitar track, select **mono to stereo** in a host that offers this la
 
 Click the lotus icon or **Soft Lotus** at the upper left of either view to open **About**. It shows the build version, active plug-in format, credits and links to the product website and GitHub. Click the close button or outside the panel to return to your sound. You can also press Escape if the host passes the key to the editor.
 
+## macOS
+
+For AUv3, [install the app](INSTALL.md#macos) and insert **Soft Lotus Reverb** in a compatible host. For standalone use, connect headphones or an audio interface, turn down the volume and choose the default input and output in macOS Sound settings. Open **Soft Lotus**, choose **Mono** or **Stereo**, then click **Monitor** and allow microphone access. Monitoring starts off and requires headphones or an external output. After sleep or a device change, check the output and restart monitoring.
+
 ## iPad
 
 Install the [iPad development build](development.md#ipad-app-and-auv3) to use Soft Lotus in either of two ways.
@@ -78,7 +82,8 @@ The plug-in creates two folders under the following per-user locations.
 | Platform | Preset directory |
 |---|---|
 | Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets` or `~/.config/Soft Lotus/Presets` |
-| macOS | `~/Library/Application Support/Soft Lotus/Presets` |
+| macOS AUv3 and standalone | `Library/Application Support/Soft Lotus/Presets` inside the extension sandbox |
+| macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets` |
 | iPadOS | `Library/Application Support/Soft Lotus/Presets` inside the shared App Group |
 | Windows | `%LOCALAPPDATA%\Soft Lotus\Presets` |
 

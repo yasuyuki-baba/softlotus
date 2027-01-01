@@ -2,19 +2,33 @@ import AVFoundation
 import Combine
 import CoreAudioKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+private typealias EditorController = NSViewController
+#else
 import UIKit
+private typealias EditorController = UIViewController
+#endif
 
 // The standalone player hosts the installed effect and its editor. Monitoring
 // is a separate, explicit action so opening the app never activates a mic.
+#if os(macOS)
+private struct Editor: NSViewControllerRepresentable {
+    let controller: NSViewController
+    func makeNSViewController(context: Context) -> NSViewController { controller }
+    func updateNSViewController(_ controller: NSViewController, context: Context) {}
+}
+#else
 private struct Editor: UIViewControllerRepresentable {
     let controller: UIViewController
     func makeUIViewController(context: Context) -> UIViewController { controller }
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
+#endif
 
 @MainActor
 private final class Player: ObservableObject {
-    @Published private(set) var editor: UIViewController?
+    @Published private(set) var editor: EditorController?
     @Published private(set) var failure: String?
     @Published private(set) var running = false
     @Published private(set) var starting = false
@@ -23,7 +37,9 @@ private final class Player: ObservableObject {
     @Published var stereo = false
 
     private let stateKey = "SoftLotus.StandaloneState"
+    #if os(iOS)
     private let session = AVAudioSession.sharedInstance()
+    #endif
     private var loading = false
     private var effect: AVAudioUnit?
     private var engine: AVAudioEngine?
@@ -35,9 +51,15 @@ private final class Player: ObservableObject {
         defer { loading = false }
         failure = nil
         do {
+            #if os(macOS)
+            // An installed desktop AUv2 can have the same component codes.
+            let flags = UInt32(kAudioComponentFlag_IsV3AudioUnit)
+            #else
+            let flags: UInt32 = 0
+            #endif
             let description = AudioComponentDescription(
                 componentType: kAudioUnitType_Effect, componentSubType: 0x536C7473, // Slts
-                componentManufacturer: 0x42414241, componentFlags: 0, componentFlagsMask: 0)
+                componentManufacturer: 0x42414241, componentFlags: flags, componentFlagsMask: flags)
             #if targetEnvironment(simulator)
             AUv3Simulator.progress("Discover embedded AUv3")
             #endif
@@ -78,15 +100,20 @@ private final class Player: ObservableObject {
     }
 
     private func permission() async -> Bool {
-        await withCheckedContinuation { response in
+        #if os(macOS)
+        return await AVCaptureDevice.requestAccess(for: .audio)
+        #else
+        return await withCheckedContinuation { response in
             if #available(iOS 17.0, *) {
                 AVAudioApplication.requestRecordPermission { response.resume(returning: $0) }
             } else {
                 session.requestRecordPermission { response.resume(returning: $0) }
             }
         }
+        #endif
     }
 
+    #if os(iOS)
     // Silently falling back to a speaker could feed the output into the mic.
     private var safeOutput: Bool {
         let outputs = session.currentRoute.outputs
@@ -99,6 +126,7 @@ private final class Player: ObservableObject {
         let route = session.currentRoute
         return (route.inputs + route.outputs).map(\.uid)
     }
+    #endif
 
     func start() async {
         guard let effect, !starting, !running else { return }
@@ -114,12 +142,18 @@ private final class Player: ObservableObject {
         }
 
         do {
+            #if os(macOS)
+            guard let devices = MacAudio() else {
+                return stop("Choose a microphone or input device and headphones or an interface in Sound settings.")
+            }
+            #else
             try session.setCategory(.playAndRecord, mode: .measurement)
             try? session.setPreferredIOBufferDuration(128.0 / 48_000.0)
             try session.setActive(true)
             guard safeOutput else {
                 return stop("Connect headphones or an audio interface to prevent feedback.")
             }
+            #endif
 
             let graph = AVAudioEngine()
             let input = graph.inputNode
@@ -140,20 +174,34 @@ private final class Player: ObservableObject {
             graph.connect(input, to: mixer, format: source)
             graph.connect(mixer, to: effect, format: send)
             graph.connect(effect, to: graph.mainMixerNode, format: output)
+            #if os(macOS)
+            audioEvents = try devices.observe(graph) { [weak self, weak graph] in
+                guard let self, let graph, graph === self.engine else { return }
+                self.stop("Audio route changed. Check your connections before restarting.")
+            }
+            #else
             let ports = routeIDs
             observeAudio(graph, ports: ports)
+            #endif
             try graph.start()
+            #if os(macOS)
+            guard devices == MacAudio() else { return stop("Audio devices changed. Check your connections.") }
+            let name = "System input"
+            let destination = "System output"
+            #else
             guard safeOutput, ports == routeIDs else { return stop("Audio output changed. Check your connections.") }
-            running = true
             let route = session.currentRoute
             let name = route.inputs.first?.portName ?? "Input"
             let destination = route.outputs.first?.portName ?? "Output"
+            #endif
+            running = true
             message = "\(name) (\(channels == 1 ? "mono" : "stereo")) → \(destination)"
         } catch {
             stop(error.localizedDescription)
         }
     }
 
+    #if os(iOS)
     private func observeAudio(_ graph: AVAudioEngine, ports: [String]) {
         let center = NotificationCenter.default
         let events = [
@@ -172,6 +220,7 @@ private final class Player: ObservableObject {
                 }
             }
     }
+    #endif
 
     func stop(_ reason: String = "Monitoring stopped.") {
         starting = false
@@ -182,7 +231,9 @@ private final class Player: ObservableObject {
             engine.detach(effect)
         }
         engine = nil
+        #if os(iOS)
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
         message = reason
     }
 }
@@ -202,9 +253,15 @@ struct SoftLotusApp: App {
                 .foregroundStyle(.secondary)
             if player.needsSettings {
                 Button("Settings") {
+                    #if os(macOS)
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                        NSWorkspace.shared.open(url)
+                    }
+                    #else
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
+                    #endif
                 }
             }
             Spacer(minLength: 0)
@@ -233,25 +290,37 @@ struct SoftLotusApp: App {
         }
     }
 
+    @ViewBuilder private var monitorBar: some View {
+        #if os(macOS)
+        HStack(spacing: 16) {
+            status.lineLimit(2)
+            controls.fixedSize()
+        }
+        .frame(height: 48)
+        #else
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                status.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                controls.fixedSize()
+            }
+            VStack(spacing: 8) {
+                status
+                controls
+            }
+        }
+        #endif
+    }
+
     @ViewBuilder private var content: some View {
         if let controller = player.editor {
             VStack(spacing: 0) {
                 Editor(controller: controller)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 16) {
-                        status.fixedSize(horizontal: true, vertical: false)
-                        Spacer(minLength: 0)
-                        controls.fixedSize()
-                    }
-                    VStack(spacing: 8) {
-                        status
-                        controls
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color(red: 40/255, green: 46/255, blue: 54/255))
+                monitorBar
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color(red: 40/255, green: 46/255, blue: 54/255))
             }
         } else if let message = player.failure {
             VStack(spacing: 16) {
@@ -268,12 +337,26 @@ struct SoftLotusApp: App {
     var body: some Scene {
         WindowGroup {
             content
+                #if os(macOS)
+                // Leave the full 960 x 552 editor above the 64-point monitor bar.
+                .frame(minWidth: 860, idealWidth: 960, maxWidth: .infinity,
+                       minHeight: 616, idealHeight: 616, maxHeight: .infinity)
+                .onDisappear { player.background() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    player.background()
+                }
+                #else
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                #endif
                 .background(Color(red: 28/255, green: 32/255, blue: 38/255).ignoresSafeArea())
                 .tint(accent)
                 .preferredColorScheme(.dark)
                 .task { await player.load() }
                 .onChange(of: phase) { if $0 == .background { player.background() } }
         }
+        #if os(macOS)
+        // A single hosted AU view controller must belong to just one window.
+        .commands { CommandGroup(replacing: .newItem) {} }
+        #endif
     }
 }

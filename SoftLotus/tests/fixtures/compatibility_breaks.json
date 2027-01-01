@@ -1,6 +1,13 @@
 {
   "breaks": [
     {
+      "change_id": "macos-auv3",
+      "policy": "breaking",
+      "reason": "The macOS app now contains an AUv3 extension. The separate AUv2 component is retired.",
+      "migration": "AUv2 host sessions have no automatic migration. Move the earlier component out of the plug-in folders before registering the app. Preset and session XML formats are unchanged.",
+      "effective_version": "unreleased"
+    },
+    {
       "change_id": "xml-session-v1",
       "policy": "breaking",
       "reason": "The first release uses version 1 for both session and preset XML. Each parameter set requires all 43 keys.",

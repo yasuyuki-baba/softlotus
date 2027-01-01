@@ -12,7 +12,7 @@ The defining sound is a dense, spacious tail with floating upper harmonics. Pres
 
 ### 3.1 Targets
 
-Build VST® 3 and CLAP desktop plug-ins for Linux, macOS and Windows. Deliver AU on macOS. Target Apple Silicon (arm64) only on macOS 12 or later.
+Build VST® 3 and CLAP desktop plug-ins for Linux, macOS and Windows. Deliver the macOS Audio Unit as an AUv3 extension inside the standalone monitoring app. Target Apple Silicon (arm64) only on macOS 12 or later.
 
 Target iPadOS 16 or later with an AUv3 effect and a standalone app that hosts the same extension. Preserve the desktop parameter addresses, six factory slots, presets, A/B session data and DSP. Support touch editing, rotation and compact host windows. Require explicit opt-in to live monitoring and stop it on unsafe output routes, interruptions and backgrounding. Keep the microphone permission in the containing app.
 
@@ -132,7 +132,7 @@ Keep the iPad development build separate from desktop releases. Verify the unsig
 
 Use GitHub Actions to automate at least the following:
 
-- Linux, macOS and Windows builds and automated DSP and CLAP tests. Run the VST3 integration test on Linux and Windows and the AU state test on macOS. Test the native editor on Linux. Linux CI also exercises software denormal handling and audio behavior.
+- Linux, macOS and Windows builds and automated DSP and CLAP tests. Run the VST3 integration test on Linux and Windows and the AUv3 host and state tests on macOS. Test the native editor on Linux. Linux CI also exercises software denormal handling and audio behavior.
 - The Linux editor requires direct GLX rendering, OpenGL 3.2 and GLSL 1.50. On servers with multiple independent X11 screens, check each default visual, color depth and EGL availability before querying GLX. Reject invalid parents and unsupported rendering without opening a floating window or interrupting the host. Release editor resources even if the host destroys the parent first and then sends resize or scale notifications. Repeated CLAP parent requests must leave at most one editor window open.
 - Preserve the Linux host's EGL context and surfaces during attachment, rendering, scaling and removal. Honor dimensions supplied before attachment and while the CLAP editor is hidden. When the host rejects a larger size, keep all controls within the current window and preserve the accepted display scale.
 - Required-document checks for `docs/requirements.md` and `docs/roadmap.md`.
@@ -142,7 +142,7 @@ Use GitHub Actions to automate at least the following:
 
 Run CI on pushes to `main`, pull requests targeting any branch, and manual requests. Each CI run has one Release build per OS, using Ninja on Linux, Xcode on macOS, and Visual Studio 2022 on Windows. The Linux job also checks that the required documents exist. Require passing checks before merging.
 
-CI and release jobs share the same CMake presets and Release tests. Test the command-line audio renderer on all three platforms. Validate the macOS VST3 and AU with pluginval and the AU with auval before packaging. Include the installation guide, factory XML files and the iPlug2, VST3 SDK, CLAP SDK, CLAP helpers, Roboto and M PLUS 1p notices in each archive. Include the GPLv3 text and the GPL-3.0-or-later grant. For tagged releases, include the command to check out the matching tag and submodule. For untagged builds, direct recipients to the distributor for the exact source. Include the full MetalNanoVG MIT license on macOS. Verify the x86-64 architecture of both Linux and Windows modules and their VST3 bundle paths. Check both Linux plug-ins against the glibc 2.38 baseline before generating checksums.
+CI and release jobs share the same CMake presets and Release tests. Test the command-line audio renderer on all three platforms. Validate the macOS VST3 with pluginval and the embedded AUv3 with auval before packaging. Include the installation guide, factory XML files and the iPlug2, VST3 SDK, CLAP SDK, CLAP helpers, Roboto and M PLUS 1p notices in each archive. Include the GPLv3 text and the GPL-3.0-or-later grant. For tagged releases, include the command to check out the matching tag and submodule. For untagged builds, direct recipients to the distributor for the exact source. Include the full MetalNanoVG MIT license on macOS. Verify the x86-64 architecture of both Linux and Windows modules and their VST3 bundle paths. Check both Linux plug-ins against the glibc 2.38 baseline before generating checksums.
 
 Provide a selectable package in a macOS disk image and an x64 setup executable in a Windows ZIP. Linux ships only the manual tarball. Keep manual tarballs on every platform. Set the UID and GID of each tar entry to 0 and omit user and group names. Verify mode `0755` for directories and plug-in executables and `0644` for other files in Linux and macOS tarballs. Include the VST Compatible logo beside the notices so the installation guide works offline. Installers leave the per-user preset library to the plug-in.
 

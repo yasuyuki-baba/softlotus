@@ -32,7 +32,15 @@ else()
 local changes, build scripts and the pinned iPlug2 submodule.")
 endif()
 configure_file("${CMAKE_CURRENT_LIST_DIR}/resources/SoftLotus.txt.in" "${SOFTLOTUS_GENERATED}/SoftLotus.txt" @ONLY)
-foreach(format IN ITEMS AU CLAP VST3 macOS)
+foreach(format IN ITEMS CLAP VST3 macOS)
   set(plist "SoftLotus-${format}-Info.plist")
   configure_file("${CMAKE_CURRENT_LIST_DIR}/resources/${plist}.in" "${SOFTLOTUS_GENERATED}/${plist}" @ONLY)
 endforeach()
+# Desktop app and extension use the release version as the build number.
+# Scope the substitutions so the iPad build can use its own store build number.
+block()
+  set(SOFTLOTUS_APP_BUILD "${SOFTLOTUS_VERSION}")
+  set(softlotus_mac_min "<key>LSMinimumSystemVersion</key><string>${SOFTLOTUS_MACOS_MIN}</string>")
+  configure_file("${CMAKE_CURRENT_LIST_DIR}/apple/Unit.plist.in"
+                 "${SOFTLOTUS_GENERATED}/SoftLotus-AUv3-Info.plist" @ONLY)
+endblock()

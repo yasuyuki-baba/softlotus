@@ -42,7 +42,7 @@ public:
     void OnIdle() override;
 #endif
 #endif
-#if IPLUG_EDITOR && (defined CLAP_API || defined AU_API || defined AUv3_API)
+#if IPLUG_EDITOR && (defined CLAP_API || defined AUv3_API)
     void SendParameterValueFromAPI (int id, double value, bool normalized) override;
     void SendParameterValueFromDelegate (int id, double value, bool normalized) override;
 #endif
@@ -62,7 +62,7 @@ public:
     void paramsFlush (const clap_input_events_t* in, const clap_output_events_t* out) noexcept override;
     void stopProcessing() noexcept override { clapStopped = true; }
     uint32_t tailGet() const noexcept override;
-#elif defined AU_API || defined AUv3_API
+#elif defined AUv3_API
     double GetAUTailTime() const override;
     AUPreset GetAUPreset() const override;
     OSStatus SetAUCustomPreset (CFStringRef name) override;
@@ -109,7 +109,7 @@ private:
 
     void registerFactoryPresets();
     void selectSlot (int slot);
-#if defined AU_API || defined AUv3_API
+#if defined AUv3_API
     double notifiedTailSeconds = -1.; // Main thread only.
 #endif
 #if defined VST3_API
@@ -135,7 +135,7 @@ private:
     softlotus::ParameterBatch batch;
 
 #if IPLUG_EDITOR
-#if defined CLAP_API || defined AU_API || defined AUv3_API
+#if defined CLAP_API || defined AUv3_API
     void refreshChangedControls();
     static_assert (std::tuple_size_v<softlotus::SoundValues> <= 64);
     static_assert (std::atomic<uint64_t>::is_always_lock_free);
@@ -167,6 +167,9 @@ private:
 #ifdef SOFTLOTUS_IPAD
     void OnParentWindowResize (int width, int height) override;
     bool OnHostRequestingSupportedViewConfiguration (int width, int height) override;
+#elif defined AUv3_API
+    int hostWidth = PLUG_WIDTH, hostHeight = PLUG_HEIGHT;
+    void OnParentWindowResize (int width, int height) override;
 #endif
     void OnUIClose() override;
 #endif

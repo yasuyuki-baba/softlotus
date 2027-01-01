@@ -131,7 +131,7 @@ jobs:
           body: |
             <img align="right" alt="VST® Compatible" src="${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/licenses/vst-compatible.png?raw=true" width="96">
 
-            Soft Lotus runs as VST® 3 and CLAP on Linux, macOS and Windows, and as an Audio Unit on macOS.
+            Soft Lotus runs as VST® 3 and CLAP on Linux, macOS and Windows. The Mac app includes the AUv3 effect and standalone monitoring.
             [Installation and checksums](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md)
 
             Linux binaries require x86-64 and glibc 2.38 or later. The editor requires X11, direct GLX rendering, OpenGL 3.2 or later and GLSL 1.50 or later. Multiple independent X11 screens also require EGL support on each screen.

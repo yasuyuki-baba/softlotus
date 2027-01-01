@@ -6,7 +6,7 @@
 [![iPlug2](https://img.shields.io/badge/Framework-iPlug2-orange.svg)](https://github.com/iPlug2/iPlug2)
 [![DeepWiki](https://img.shields.io/badge/DeepWiki-softlotus-blue.svg)](https://deepwiki.com/yasuyuki-baba/softlotus)
 
-**Atmospheric Reverb for shoegaze and dream pop** · VST® 3 · CLAP · Audio Unit
+**Atmospheric Reverb for shoegaze and dream pop** · VST® 3 · CLAP · AUv3
 
 Strike a chord and mute the strings. The reverb blooms, then two echoes carry the tail across the stereo field. Turn **Mix** down to bring the pick attack forward, or leave it at 100% and let the tail carry the next chord.
 
@@ -40,11 +40,11 @@ When a build is available, download the package for your operating system and it
 
 | System | Installation | Formats |
 |---|---|---|
-| macOS 12 or later (Apple Silicon) | Open the DMG and run `SoftLotus.pkg` | Audio Unit, VST 3, CLAP |
+| macOS 12 or later (Apple Silicon) | Open the DMG and run `SoftLotus.pkg` | AUv3, standalone, VST 3, CLAP |
 | [Windows](docs/INSTALL.md#windows) (x64 host, OpenGL with framebuffer support) | Extract the ZIP and run `SoftLotus-Setup.exe` | VST 3, CLAP |
 | [Linux](docs/INSTALL.md#linux) (x86-64, glibc 2.38+, X11, direct GLX, OpenGL 3.2+, GLSL 1.50+) | Extract the tar.gz. Copy the entire `SoftLotus.vst3` folder to `~/.vst3/` and both `SoftLotus.clap` and `SoftLotus.clap.resources` to `~/.clap/` | VST 3, CLAP |
 
-Manual installation is available from the corresponding `.tar.gz` on all three systems.
+Manual installation is available from the corresponding `.tar.gz` on all three systems. On macOS, open `SoftLotus.app` once from Applications to register the AUv3 effect. Keep the app installed, even when using the effect only in a host.
 
 Rescan your plug-ins and insert **Soft Lotus Reverb** on a track. For mono guitar, choose **mono to stereo** if available. The plug-in installs the factory presets on first use.
 

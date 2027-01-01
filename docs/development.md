@@ -25,6 +25,8 @@ sudo apt-get install build-essential cmake ninja-build pkg-config \
 
 ### Native plug-ins and tests
 
+On macOS, use Xcode for the app and extension. Replace the configure command below with `cmake --preset macos-xcode -B build/native`.
+
 ```sh
 git submodule update --init modules/iPlug2
 cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
@@ -38,7 +40,7 @@ Use `cmake --preset linux-ninja`, `cmake --preset macos-xcode` or `cmake --prese
 
 [SessionXML.h](../SoftLotus/state/SessionXML.h) writes UTF-8 XML into the host's state stream. The root is `<SoftLotusSession version="1" pluginVersion="1.2.3" active="A">`. Each initialized side (`A` and optionally `B`) has a zero-based factory `slot`, a `Current` element and an optional named `Reference` for a user preset. Both elements use the preset layout (`version="1"`) with 43 values in plain units. The session and preset layouts are versioned independently. The active side must exist. The reader checks the entire state before applying any values. It limits sessions to 16 KiB and 512 occurrences of `<`.
 
-The plug-in takes a consistent snapshot before formatting XML. iPlug2 uses a private slot index to recall preloaded factory values without parsing XML. VST3 appends its 32-bit bypass flag to the XML. CLAP streams the XML directly. AU stores it in the data field of ClassInfo. Run `softlotus-session-xml` and the host tests to check A/B round trips, truncated documents and rejection of unsupported state without changing the current sound.
+The plug-in takes a consistent snapshot before formatting XML. iPlug2 uses a private slot index to recall preloaded factory values without parsing XML. VST3 appends its 32-bit bypass flag to the XML. CLAP streams the XML directly. AUv3 stores it in `fullState["data"]`. Run `softlotus-session-xml` and the host tests to check A/B round trips, truncated documents and rejection of unsupported state without changing the current sound.
 
 On Windows and Linux, the VST3 integration test checks all 43 live values at startup and after each factory program change. It checks reset defaults separately and verifies that program changes refresh the host's parameter cache without sending automation edits. It also exercises processor-only program changes, automation in the same block, immediate session saves and concurrent state recall during mono-to-stereo bypass.
 
@@ -48,11 +50,11 @@ The processor keeps up to 24 explicit points per control and slot in fixed stora
 
 The portable `softlotus-adapters` test checks the scope and expected match counts of the CLAP source changes. Native configuration also checks the pinned iPlug2 anchors before compiling the generated copies.
 
-Run the host tests through CTest. The [launcher](../SoftLotus/tests/run_host.py) sets `SOFTLOTUS_TEST_PRESET_ROOT` to a fresh temporary folder for each process and checks that the plug-in installed its factory presets there. Running the test binaries directly uses your personal preset library.
+Run the host tests through CTest. For VST3 and CLAP, the [launcher](../SoftLotus/tests/run_host.py) sets `SOFTLOTUS_TEST_PRESET_ROOT` to a fresh temporary folder for each process and checks that the plug-in installed its factory presets there. Running the test binaries directly uses your personal preset library.
 
 VST3 and CLAP tests exercise short stream reads and writes, channel layouts, tempo changes and fixed latency across resets. Both formats interrupt a block between automation points to verify that an older edit cannot overwrite restored state. VST3 checks multiple program changes in one block, delayed controller updates across playback stops, mixed program and parameter notification order, single-precision echoes, fresh edits after processor-only changes, and bypass readback before and after idle. It also checks automation offsets, constant and changing segments, bus activation across layout changes and non-finite input during bypass. CLAP repeats the restore check during a parameter flush and checks that fractional stepped values select the same note during processing, display and flush. It verifies that a stopped, active plug-in reports each tail change once. It also checks echo timing through tempo changes, fades and sleep, including echoes that reach Symphonic just before Delay fades out.
 
-On macOS, `softlotus-au` registers the built Audio Unit in the test process and checks ClassInfo, preset and tail notifications, tempo retention when the host callback fails or disappears, and finite bypass output in all three layouts. The tests cover formatting both current and supplied values and rejecting invalid parameter IDs. The state tests verify that a change of preset slot during restore sends one notification after the new values are available. Failed loads preserve the edited sound and send no preset notification. They also restore a nonzero program slot, both embedded user references and an edited A/B comparison, then check the serialized payload.
+On macOS, `softlotus-au` registers the built app and loads its embedded AUv3 in a Swift test host. The [shared checks](../SoftLotus/tests/AUv3Checks.swift) cover factory presets, parameters, state recall and offline rendering in three layouts. The [Mac host](../SoftLotus/tests/mac/AUHost.swift) also checks parameter text, tail changes, edited A/B recall, failed restores and bypass audio.
 
 ### Extend the preset format
 
@@ -120,15 +122,15 @@ CI runs on pushes to `main`, pull requests against any branch and manual dispatc
 
 CI and release builds use the same [build and test action](../.github/actions/build-and-test/action.yml). Add `-DSOFTLOTUS_BUILD_AUDITION=ON` to include the command-line renderer and its integration tests locally.
 
-On macOS both workflows enable `SOFTLOTUS_ENABLE_PLUGIN_VALIDATION` and run the `softlotus-validate` target. Keep `IPLUG_DEPLOY_PLUGINS` off and use a Mac without an installed Soft Lotus AU. The target checks VST3 with pluginval. It verifies the built AU signature and uses a temporary, byte-identical copy in the user Components folder for auval and pluginval. Each format uses a separate temporary preset library. Validation refuses to replace an installed copy and removes its temporary copy on success or failure.
+On macOS both workflows enable `SOFTLOTUS_ENABLE_PLUGIN_VALIDATION` and run `softlotus-validate`. Keep `IPLUG_DEPLOY_PLUGINS` off and use a clean test account without Soft Lotus installed. The target runs pluginval on VST3 and auval on the embedded AUv3. The [AUv3 launcher](../SoftLotus/scripts/validate-audio-unit.sh) verifies the app signature, registers the build in place with Launch Services and PlugInKit and removes temporary registrations on exit. The extension uses its sandbox for presets.
 
 The iPlug2OOS layout uses a pinned Git submodule at `modules/iPlug2`. The submodule tracks the `integration2` branch of the iPlug2 fork. Each build directory stages VST3 SDK 3.8.0, CLAP 1.2.10 and the pinned CLAP helpers in its own `sdks/` folder. CMake fetches them on first configure and leaves the submodule untouched. To use an existing iPlug2 checkout with the SDKs installed, pass `-DIPLUG2_DIR=/path/to/iPlug2`.
 
 [IPlugAdaptations.cmake](../SoftLotus/IPlugAdaptations.cmake) adapts build-directory copies of the iPlug2 numeric key filter and parameter parser. The editor accepts a decimal point or comma and keeps its current value on invalid input. VST 3 and CLAP use the same [numeric parser](../SoftLotus/ParameterText.h) but report conversion failures to the host and leave its output argument untouched. Parameters with a 0.1 step display one decimal place. The VST3 Preset parameter displays factory names and accepts a name or a normalized number from 0 to 1. Both decimal separators work for this parameter too. These display rules leave automation precision and the decimal point in XML unchanged.
 
-The build also adapts AU bypass, tempo updates, tail queries and preset notifications and lets the CLAP plug-in process automation at its sample offsets. [CLAP processing](../SoftLotus/ClapProcessing.cmake) retains the last valid tempo and restarts the silence countdown when a tail becomes audible. [CLAP edit delivery](../SoftLotus/ClapEditor.cmake) retries rejected host events. The [edit queue](../SoftLotus/ClapEdits.h) preserves gesture pairs across state changes and coalesces excess edits by parameter if the queue fills. Check these adaptations when upgrading iPlug2.
+The [Apple targets](../SoftLotus/apple/AudioUnit.cmake) share AUv3 adaptations. The build lets the CLAP plug-in process automation at its sample offsets. [CLAP processing](../SoftLotus/ClapProcessing.cmake) retains the last valid tempo and restarts the silence countdown when a tail becomes audible. [CLAP edit delivery](../SoftLotus/ClapEditor.cmake) retries rejected host events. The [edit queue](../SoftLotus/ClapEdits.h) preserves gesture pairs across state changes and coalesces excess edits by parameter if the queue fills. Check these adaptations when upgrading iPlug2.
 
-The build produces `SoftLotus.vst3` and `SoftLotus.clap` in `build/native/out/` on Linux, macOS and Windows, plus `SoftLotus.component` on macOS. GitHub Releases packages each platform as `soft-lotus-reverb-<OS>.tar.gz` with a copy of the **Factory** folder. The plug-in can install these files on its own. The archive also includes a `licenses/` folder with notices for iPlug2, the VST3 SDK, the CLAP SDK and helpers, Roboto and M PLUS 1p. The macOS archive and disk image also include the MetalNanoVG MIT license from the pinned framework.
+The build produces `SoftLotus.vst3` and `SoftLotus.clap` in `build/native/out/` on Linux, macOS and Windows, plus `SoftLotus.app` with its AUv3 extension on macOS. GitHub Releases packages each platform as `soft-lotus-reverb-<OS>.tar.gz` with a copy of the **Factory** folder. The plug-in can install these files on its own. The archive also includes a `licenses/` folder with notices for iPlug2, the VST3 SDK, the CLAP SDK and helpers, Roboto and M PLUS 1p. The macOS archive and disk image also include the MetalNanoVG MIT license from the pinned framework.
 
 The NanoVG editor uses Roboto with [M PLUS 1p Regular](https://github.com/google/fonts/tree/main/ofl/mplus1p) as a fallback for Japanese names. The unmodified font is distributed under the [SIL Open Font License 1.1](../SoftLotus/resources/fonts/LICENSE-MPLUS1p.txt). Include both font licenses with every format. Windows embeds both font files. Linux and macOS load the copies in the plug-in resources.
 
@@ -168,13 +170,13 @@ New build directories default to `0.0.0`. To reproduce a release locally, config
 
 The packaging script sets a 022 umask and normalizes permissions on the macOS and Linux distribution copies. Before writing a checksum, the verifier checks every entry in both platforms' tar archives. Directories and plug-in executables require mode `0755` and other files require `0644`. Windows archives skip the POSIX mode check. On macOS the installer script also checks each component root, executable and resource before packaging and after expanding the final package. On a fresh Mac, install all formats and test them from a standard user account.
 
-Packaging requires the default `SOFTLOTUS_ENABLE_TESTS=ON` and `BUILD_TESTING=ON`. For single-configuration generators such as Ninja or Unix Makefiles, set `-DCMAKE_BUILD_TYPE=Release` when configuring. Packaging stops if that setting is missing or selects another configuration. It rebuilds the Release plug-ins and reruns the CLAP and VST3 host tests (CLAP and AU on macOS) before staging.
+Packaging requires the default `SOFTLOTUS_ENABLE_TESTS=ON` and `BUILD_TESTING=ON`. For single-configuration generators such as Ninja or Unix Makefiles, set `-DCMAKE_BUILD_TYPE=Release` when configuring. Packaging stops if that setting is missing or selects another configuration. It rebuilds the Release plug-ins and reruns the CLAP and VST3 host tests (CLAP and AUv3 on macOS) before staging.
 
 The verifier checks the archived binaries, Windows file and product versions, macOS bundle versions, factory XML and font bytes. It compares license notices with the project files and configured SDKs, and rejects duplicate entries, unexpected files and empty directories left in bundles by previous builds. A manual release run on a branch creates artifacts for inspection without publishing a release.
 
 After a native Release build, run `bash SoftLotus/scripts/package-release.sh Linux` (or use `macOS` or `Windows` on that platform). CI and CD run the same command after validation. Packaging uses the configured version and the verified plug-in payload in the [iPlug2OOS release formats](https://github.com/iPlug2/iPlug2OOS/blob/7497b0e913fdd1aa0537c1748bafb7a0c61442c3/.github/workflows/release-native.yml).
 
-- macOS uses `pkgbuild`, `productbuild`, `pkgutil` and `hdiutil`. The DMG contains a system-wide PKG with selectable AU, VST3 and CLAP components. The script checks the arm64 architecture and bundle signatures, compares the expanded plug-in files with the staged files and verifies the disk image.
+- macOS uses `pkgbuild`, `productbuild`, `pkgutil` and `hdiutil`. The DMG contains a system-wide PKG with separate choices for the app with AUv3, VST3 and CLAP. The script checks the arm64 architecture and bundle signatures, compares the expanded plug-in files with the staged files and verifies the disk image.
 - Windows uses Git Bash and Inno Setup 6.3 or later. Put `ISCC.exe` on PATH or use the default Inno Setup 6 location. The ZIP contains an x64 installer with selectable VST3 and CLAP components.
 - Linux ships the manual tarball only. Copy the VST3 bundle to `~/.vst3/` and the CLAP file and resource directory to `~/.clap/`.
 
@@ -188,7 +190,7 @@ Set up the `macos-signing` environment in this repository. Restrict deployments 
 - Add `APPLE_SIGNING_P12_BASE64` (base64 of the password-protected PKCS#12 containing both Developer ID Application and Developer ID Installer identities and their private keys) and `APPLE_SIGNING_P12_PASSWORD` as environment secrets.
 - Add `APPLE_NOTARY_EMAIL` and `APPLE_NOTARY_PASSWORD` (the Apple Account app-specific password) as environment secrets.
 
-From `main`, run **CD Release** with **Sign and notarize a macOS candidate from main without publishing a release** selected. Select the artifact option only if you want to download the candidate. No tag or GitHub Release is created. The signing job runs on a GitHub-hosted Mac and removes its temporary keychain after packaging. It signs the three staged plug-ins, the product package and the disk image, then submits the disk image to Apple. It verifies the stapled ticket and recomputes the DMG checksum before uploading anything.
+From `main`, run **CD Release** with **Sign and notarize a macOS candidate from main without publishing a release** selected. Select the artifact option only if you want to download the candidate. No tag or GitHub Release is created. The signing job runs on a GitHub-hosted Mac and removes its temporary keychain after packaging. It signs VST3, CLAP, the embedded extension, the containing app, the product package and the disk image, then submits the disk image to Apple. It verifies the stapled ticket and recomputes the DMG checksum before uploading anything.
 
 A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing.
 
@@ -287,13 +289,12 @@ The device script creates an unsigned archive at `build/ipad-device/SoftLotus.xc
 
 ## macOS standalone app
 
-Run these commands from the repository root. After launch, select an audio input device and grant microphone access in macOS to process external audio.
+Build on an Apple Silicon Mac with Xcode. The app embeds `SoftLotusUnit.appex` and loads it through AVAudioEngine. For live input, follow the [monitoring instructions](user-guide.md#macos).
 
 ```sh
-git submodule update --init modules/iPlug2
-cmake -S . -B build/standalone -DCMAKE_BUILD_TYPE=Release -DSOFTLOTUS_BUILD_STANDALONE=ON
-cmake --build build/standalone --config Release --target SoftLotus-app --parallel
-open build/standalone/out/SoftLotus.app
+cmake --preset macos-xcode -B build/native
+cmake --build build/native --config Release --target SoftLotus
+open build/native/out/SoftLotus.app
 ```
 
 ## Render audio examples
