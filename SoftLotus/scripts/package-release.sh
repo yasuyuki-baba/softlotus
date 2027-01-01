@@ -62,7 +62,9 @@ mkdir "$payload"
 for bundle in "${bundles[@]}"; do
   cp -RP "$out/$bundle" "$payload/"
 done
-cp -RP docs/INSTALL.md "$payload/"
+python_bin=python3
+if [[ "$platform" == Windows ]] || ! command -v python3 >/dev/null; then python_bin=python; fi
+"$python_bin" SoftLotus/scripts/installation_guide.py docs/INSTALL.md "$payload/INSTALL.md"
 cmake --install build/native --config Release --component notices --prefix "$payload"
 # Reject links before chmod or platform tools could follow them outside the stage.
 links=$(find "$payload" -type l)
@@ -91,8 +93,6 @@ if [[ "$platform" != Windows ]]; then
     chmod 0755 "$payload/SoftLotus.clap" "$payload"/SoftLotus.vst3/Contents/*-linux/SoftLotus.so
   fi
 fi
-python_bin=python3
-if [[ "$platform" == Windows ]] || ! command -v python3 >/dev/null; then python_bin=python; fi
 "$python_bin" SoftLotus/scripts/make_archive.py "$payload" "$stage/$archive"
 "$python_bin" SoftLotus/scripts/verify_release.py "$platform" "$stage/$archive" ${verify_options[@]+"${verify_options[@]}"}
 assets=("$archive")

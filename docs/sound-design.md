@@ -1,8 +1,6 @@
 # Soft Lotus sound design notes
 
-<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
-
-The VST® 3, CLAP and Audio Unit editions share the same signal path. The current Reverb uses the Hall tuning from the studies below. It retains the C early reflections, E feedback and G return EQ. References to Vocal and Mild Motion document earlier experiments. The six factory presets use a single reverb algorithm.
+All plug-in formats share the same signal path. The current Reverb uses the Hall tuning from the studies below. It retains the C early reflections, E feedback and G return EQ. References to Vocal and Mild Motion document earlier experiments. The six factory presets use a single reverb algorithm.
 
 ## Historical reference recordings
 
@@ -474,7 +472,3 @@ After de-emphasis, take the center of the processed stereo signal through two 30
 These are listening choices. The audition used 260 Hz for the center filters. Raising the cutoff to 300 Hz kept the C#4 and D4 tail balance within 6 dB at 44.1, 48 and 96 kHz. With a stereo guitar take at 48 kHz and 120 BPM, Soft Lotus left-right correlation fell from 0.316 to 0.097. Across the six factory presets, the stereo RMS level changed by less than 0.06 dB and the mono fold-down level fell by 0.18-0.82 dB.
 
 The send and return fade together over 30 ms. The amount follows Reverb Mix and reaches full strength at 40% Symphonic Mix with Reverb Mix at 100%. Parallel routing also scales it by Parallel Mix and by Reverb Share up to 50%. Bypassing either stage invalidates the reflection history once the fade completes.
-
----
-
-VST is a registered trademark of Steinberg Media Technologies GmbH.

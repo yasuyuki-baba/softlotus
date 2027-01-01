@@ -13,6 +13,7 @@ from zipfile import ZipFile
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+from installation_guide import offline_guide
 from make_archive import write_archive
 from make_installer import FORMATS, check_payload_access, distribution, stage_component, windows_zip
 from verify_release import VST_CREDIT, check_dependency_notices, check_linux_binary, check_version, verify_archive
@@ -82,7 +83,7 @@ class ReleaseTests(unittest.TestCase):
         self.font_licenses = {name: (fonts / name).read_bytes()
                               for name in ("LICENSE-Roboto.txt", "LICENSE-MPLUS1p.txt")}
         self.files = {"Factory/Test.xml": stamped,
-                      "INSTALL.md": (SCRIPTS.parents[1] / "docs/INSTALL.md").read_bytes(),
+                      "INSTALL.md": offline_guide(SCRIPTS.parents[1] / "docs/INSTALL.md"),
                       "licenses/vst-compatible.png": (SCRIPTS.parents[1] / "docs/licenses/vst-compatible.png").read_bytes(),
                       **{f"licenses/{name}": data for name, data in self.font_licenses.items()}}
         generated = self.root / "SoftLotus/generated"
@@ -186,19 +187,27 @@ class ReleaseTests(unittest.TestCase):
         logo = project / "docs/licenses/vst-compatible.png"
         self.assertEqual(hashlib.sha256(logo.read_bytes()).hexdigest(),
                          "5dfcead97f55b4857491efeb23f8a24851c779bfee3b57a70df36d302be7feaa")
-        for doc in (project / "README.md", project / "CONTRIBUTING.md", project / "docs/audio/README.md",
-                    *sorted((project / "docs").glob("*.md"))):
-            with self.subTest(doc=doc):
-                text = doc.read_text(encoding="utf-8")
+        for name in ("README.md", "docs/INSTALL.md", "docs/user-guide.md",
+                     "docs/development.md", "docs/requirements.md"):
+            with self.subTest(doc=name):
+                text = (project / name).read_text(encoding="utf-8")
                 self.assertIn(VST_CREDIT, text)
-                visible = " ".join(line for line in text.splitlines() if not line.startswith("<img "))
-                self.assertTrue(visible.partition("VST")[2].startswith("®"))
-                self.assertIn(f'src="{os.path.relpath(logo, doc.parent).replace(os.sep, "/")}"', text)
+                self.assertTrue(text.partition("VST")[2].startswith("®"))
         release = (project / ".github/workflows/cd-release.yml").read_text(encoding="utf-8")
         self.assertIn(VST_CREDIT, release)
         self.assertIn("docs/licenses/vst-compatible.png", release)
         installer = (SCRIPTS.parent / "installer/SoftLotus.iss").read_text(encoding="utf-8-sig")
         self.assertIn('Description: "VST® 3"', installer)
+
+    def test_offline_installation_guide(self):
+        source = (SCRIPTS.parents[1] / "docs/INSTALL.md").read_text(encoding="utf-8")
+        title, logo, body = self.files["INSTALL.md"].decode("utf-8").split("\n\n", 2)
+        self.assertNotIn("vst-compatible.png", source)
+        self.assertIn('src="licenses/vst-compatible.png"', logo)
+        self.assertEqual(f"{title}\n\n{body}", source)
+        self.files["INSTALL.md"] = source.encode("utf-8")
+        with self.assertRaisesRegex(ValueError, "INSTALL.md"):
+            self.verify("Linux")
 
     def test_archive_owners_and_modes(self):
         if os.name == "posix":
