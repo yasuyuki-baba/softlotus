@@ -9,7 +9,7 @@ struct AUHost {
     static func main() async {
         var step = "Discover aufx Slts BABA"
         do {
-            let flags = UInt32(kAudioComponentFlag_IsV3AudioUnit)
+            let flags = AudioComponentFlags.isV3AudioUnit.rawValue
             var description = AudioComponentDescription(
                 componentType: kAudioUnitType_Effect, componentSubType: 0x536C7473,
                 componentManufacturer: 0x42414241, componentFlags: flags, componentFlagsMask: flags)

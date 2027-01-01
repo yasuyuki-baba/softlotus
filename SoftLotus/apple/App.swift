@@ -53,7 +53,7 @@ private final class Player: ObservableObject {
         do {
             #if os(macOS)
             // An installed desktop AUv2 can have the same component codes.
-            let flags = UInt32(kAudioComponentFlag_IsV3AudioUnit)
+            let flags = AudioComponentFlags.isV3AudioUnit.rawValue
             #else
             let flags: UInt32 = 0
             #endif
