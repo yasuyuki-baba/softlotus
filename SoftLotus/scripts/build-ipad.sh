@@ -26,5 +26,7 @@ else
     CODE_SIGN_IDENTITY=- -quiet
   app="$build/SoftLotus/Release-iphonesimulator/SoftLotus.app"
   python3 SoftLotus/tests/ipad/Bundle.py --product "$app" --build "$build" --simulator
-  python3 SoftLotus/tests/ipad/RunSimulator.py "$app" "$build"
+  if [[ "${2:-}" != --build-only ]]; then
+    python3 SoftLotus/tests/ipad/RunSimulator.py "$app" "$build"
+  fi
 fi

@@ -8,6 +8,10 @@ import UIKit
 enum AUv3Simulator {
     private static let results = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
+    static func progress(_ message: String) {
+        try? message.write(to: results.appendingPathComponent("progress.txt"), atomically: true, encoding: .utf8)
+    }
+
     static func reportFailure(_ error: Error) {
         try? String(describing: error as NSError).write(to: results.appendingPathComponent("failure.txt"),
                                                         atomically: true, encoding: .utf8)
@@ -22,12 +26,14 @@ enum AUv3Simulator {
     }
 
     static func checkEditor(_ controller: UIViewController) async throws {
+        progress("Attach AUv3 editor")
         try await waitFor("AU editor did not appear") {
             guard let view = controller.viewIfLoaded else { return false }
             return view.window != nil && !view.bounds.isEmpty
         }
         // Only the extension installs these files. Reading them here verifies
         // both ends of the App Group on a freshly created simulator.
+        progress("Shared App Group")
         let files = FileManager.default
         guard let id = Bundle.main.bundleIdentifier,
               let group = files.containerURL(forSecurityApplicationGroupIdentifier: "group." + id) else {
@@ -36,7 +42,8 @@ enum AUv3Simulator {
         let factory = group.appendingPathComponent("Library/Application Support/Soft Lotus/Presets/Factory")
         let names = try files.contentsOfDirectory(atPath: factory.path)
         try require(names.filter { $0.hasSuffix(".xml") }.count == 6, "Missing shared factory bank")
-        try Data().write(to: results.appendingPathComponent("editor.ready"), options: .atomic)
+        try "Standalone editor attached and six shared XML presets found".write(
+            to: results.appendingPathComponent("editor.ready"), atomically: true, encoding: .utf8)
     }
 
     private static func require(_ value: Bool, _ reason: String) throws {
@@ -47,6 +54,7 @@ enum AUv3Simulator {
     }
 
     static func render(_ node: AVAudioUnit) async throws {
+        progress("Inspect factory presets and parameter tree")
         let au = node.auAudioUnit
         let names = ["Soft Lotus", "Lotus Choir", "Endless Bloom", "Prism Drift", "Velvet Haze", "Crystal Rain"]
         guard let presets = au.factoryPresets, let tree = au.parameterTree,
@@ -54,10 +62,12 @@ enum AUv3Simulator {
         try require(presets.map(\.name) == names, "Unexpected factory bank")
         try require(tree.allParameters.map(\.address).sorted() == (0..<43).map { AUParameterAddress($0) },
                     "Unexpected AU addresses")
+        progress("Set preset and edit decay")
         au.currentPreset = presets[1]
         try await waitFor("Preset selection") { au.currentPreset?.number == 1 }
         decay.value = 7.25
         try await waitFor("Parameter edit") { abs(decay.value - 7.25) < 0.001 }
+        progress("Save fullState")
         guard let state = au.fullState, let data = state["data"] as? Data else {
             throw CocoaError(.coderInvalidValue)
         }
@@ -66,21 +76,27 @@ enum AUv3Simulator {
         try await waitFor("Change away from saved sound") {
             au.currentPreset?.number == 0 && abs(decay.value - 7.25) > 0.001
         }
+        progress("Restore fullState")
         au.fullState = state
         try await waitFor("Session recall") {
             au.currentPreset?.number == 1 && abs(decay.value - 7.25) < 0.001
         }
         au.currentPreset = presets[0]
         try await waitFor("Restore factory sound") { au.currentPreset?.number == 0 }
+        progress("Inspect buses, latency and tail")
         try require(au.inputBusses.count == 1 && au.outputBusses.count == 1, "Unexpected bus count")
         try require(au.latency == 0 && au.tailTime > 0, "Incorrect latency or tail")
+        var summary = ["Six presets, 43 parameters and session recall verified"]
         for (inputs, outputs) in [(2, 2), (1, 2), (1, 1)] {
-            try checkAudio(node, inputs: inputs, outputs: outputs)
+            let layout = "\(inputs)-\(outputs)"
+            progress("Connect " + layout)
+            let peaks = try checkAudio(node, inputs: inputs, outputs: outputs)
+            summary.append("\(layout) wet peaks \(peaks)")
         }
-        try "Pass".write(to: results.appendingPathComponent("audio.ready"), atomically: true, encoding: .utf8)
+        try summary.joined(separator: ", ").write(to: results.appendingPathComponent("audio.ready"), atomically: true, encoding: .utf8)
     }
 
-    private static func checkAudio(_ node: AVAudioUnit, inputs: Int, outputs: Int) throws {
+    private static func checkAudio(_ node: AVAudioUnit, inputs: Int, outputs: Int) throws -> [Float] {
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         let input = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: AVAudioChannelCount(inputs))!
@@ -104,7 +120,9 @@ enum AUv3Simulator {
         }
         let buffer = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: frames)!
         player.scheduleBuffer(samples)
+        progress("Start \(inputs)-\(outputs) engine")
         try engine.start()
+        progress("Offline render \(inputs)-\(outputs)")
         player.play()
         var peaks = Array(repeating: Float(0), count: outputs)
         for block in 0..<180 {
@@ -122,5 +140,6 @@ enum AUv3Simulator {
             }
         }
         try require(peaks.allSatisfy { $0 > 0.000001 }, "Missing wet tail on \(inputs)-\(outputs)")
+        return peaks
     }
 }

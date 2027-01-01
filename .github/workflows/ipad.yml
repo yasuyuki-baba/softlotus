@@ -30,8 +30,12 @@ jobs:
           submodules: true
       - name: Check the unsigned iPad archive
         run: bash SoftLotus/scripts/build-ipad.sh device
+      - name: Build and check the simulator app
+        run: bash SoftLotus/scripts/build-ipad.sh simulator --build-only
       - name: Verify AUv3 audio, session recall and the standalone editor
-        run: bash SoftLotus/scripts/build-ipad.sh simulator
+        run: |
+          build=build/ipad-simulator
+          python3 SoftLotus/tests/ipad/RunSimulator.py "$build/SoftLotus/Release-iphonesimulator/SoftLotus.app" "$build"
       - name: Save the iPad preview
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

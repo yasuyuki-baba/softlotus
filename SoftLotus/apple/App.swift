@@ -38,8 +38,12 @@ private final class Player: ObservableObject {
             let description = AudioComponentDescription(
                 componentType: kAudioUnitType_Effect, componentSubType: 0x536C7473, // Slts
                 componentManufacturer: 0x42414241, componentFlags: 0, componentFlagsMask: 0)
+            #if targetEnvironment(simulator)
+            AUv3Simulator.progress("Discover embedded AUv3")
+            #endif
             let node = try await AVAudioUnit.instantiate(with: description, options: [.loadOutOfProcess])
             #if targetEnvironment(simulator)
+            AUv3Simulator.progress("Request AUv3 view controller")
             if CommandLine.arguments.contains("--check-effect") {
                 try await AUv3Simulator.render(node)
                 return
