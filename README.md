@@ -48,6 +48,8 @@ Manual installation is available from the corresponding `.tar.gz` on all three s
 
 Rescan your plug-ins and insert **Soft Lotus Reverb** on a track. For mono guitar, choose **mono to stereo** if available. The plug-in installs the factory presets on first use.
 
+For iPadOS 16 or later, the [iPad development build](docs/development.md#ipad-app-and-auv3) pairs an AUv3 effect with a standalone app for live input. Build it from source with Xcode.
+
 ## Shape the sound
 
 **Basic** opens with six controls. Click a block in the signal path to bypass it. If a knob is dimmed, click its block to turn the stage back on.

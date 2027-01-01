@@ -22,7 +22,7 @@ function(softlotus_adapt_source target path)
   set_property(TARGET ${target} PROPERTY INTERFACE_SOURCES "${sources};${copy}")
 endfunction()
 
-# All three hosts and IGraphics call IParam::StringToValue.
+# All hosts and IGraphics call IParam::StringToValue.
 softlotus_adapt_source(iPlug2::IPlug IPlug/IPlugParameter.cpp
   "v = atof(str);" "v = softlotus::parseParameterText(str, GetLabel()).value_or(Value());")
 
@@ -46,7 +46,7 @@ include(TextEntry.cmake)
 # The pinned CLAP adapter owns a private queue shared by process and flush.
 # Compile its cpp beside the adapted header so quoted includes use the same
 # definition as the plug-in, including when an external IPLUG2_DIR is used.
-if(IPLUG2_CLAP_SUPPORTED)
+if(IPLUG2_CLAP_SUPPORTED AND NOT IOS)
   set(clap_header "${IPLUG2_DIR}/IPlug/CLAP/IPlugCLAP.h")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${clap_header}")
   file(READ "${clap_header}" adapted)
@@ -125,7 +125,7 @@ function(softlotus_adapt_bypass variable)
 endfunction()
 softlotus_adapt_source(iPlug2::IPlug IPlug/IPlugProcessor.cpp softlotus_adapt_bypass)
 
-if(APPLE)
+if(APPLE AND NOT IOS)
   if(NOT TARGET SoftLotus-au OR NOT TARGET iPlug2::AUv2)
     message(FATAL_ERROR "Configure the SoftLotus AU target before adapting the iPlug2 AUv2 sources")
   endif()

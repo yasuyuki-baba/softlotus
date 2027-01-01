@@ -1,6 +1,9 @@
 #pragma once
 
 #include "EditorLayout.h"
+#ifdef SOFTLOTUS_IPAD
+#include "IPadEditor.h"
+#endif
 #include "Palette.h"
 #include "../visualization/SignalFlow.h"
 #include "IControl.h"
@@ -18,6 +21,9 @@ public:
     {
         hover = -1;
         Hide (false);
+#ifdef SOFTLOTUS_IPAD
+        ipad::reveal (*GetUI(), menu().GetPadded (8.f));
+#endif
     }
 
     void Draw (iplug::igraphics::IGraphics& g) override

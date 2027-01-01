@@ -22,7 +22,7 @@ public:
     explicit SoftLotus (const iplug::InstanceInfo& info);
     bool SerializeState (iplug::IByteChunk& chunk) const override;
     int UnserializeState (const iplug::IByteChunk& chunk, int startPos) override;
-#if defined VST3_API || defined CLAP_API
+#if defined VST3_API || defined CLAP_API || defined AUv3_API
     void SendParameterValueFromUI (int id, double normalized) override;
 #endif
 #if defined VST3_API
@@ -42,7 +42,7 @@ public:
     void OnIdle() override;
 #endif
 #endif
-#if IPLUG_EDITOR && (defined CLAP_API || defined AU_API)
+#if IPLUG_EDITOR && (defined CLAP_API || defined AU_API || defined AUv3_API)
     void SendParameterValueFromAPI (int id, double value, bool normalized) override;
     void SendParameterValueFromDelegate (int id, double value, bool normalized) override;
 #endif
@@ -62,7 +62,7 @@ public:
     void paramsFlush (const clap_input_events_t* in, const clap_output_events_t* out) noexcept override;
     void stopProcessing() noexcept override { clapStopped = true; }
     uint32_t tailGet() const noexcept override;
-#elif defined AU_API
+#elif defined AU_API || defined AUv3_API
     double GetAUTailTime() const override;
     AUPreset GetAUPreset() const override;
     OSStatus SetAUCustomPreset (CFStringRef name) override;
@@ -109,7 +109,7 @@ private:
 
     void registerFactoryPresets();
     void selectSlot (int slot);
-#if defined AU_API
+#if defined AU_API || defined AUv3_API
     double notifiedTailSeconds = -1.; // Main thread only.
 #endif
 #if defined VST3_API
@@ -135,7 +135,7 @@ private:
     softlotus::ParameterBatch batch;
 
 #if IPLUG_EDITOR
-#if defined CLAP_API || defined AU_API
+#if defined CLAP_API || defined AU_API || defined AUv3_API
     void refreshChangedControls();
     static_assert (std::tuple_size_v<softlotus::SoundValues> <= 64);
     static_assert (std::atomic<uint64_t>::is_always_lock_free);
@@ -164,6 +164,10 @@ private:
     void applySound (const Sound& sound, const Sound* alternate = nullptr);
     void configureEditor();
     bool OnHostRequestingAboutBox() override;
+#ifdef SOFTLOTUS_IPAD
+    void OnParentWindowResize (int width, int height) override;
+    bool OnHostRequestingSupportedViewConfiguration (int width, int height) override;
+#endif
     void OnUIClose() override;
 #endif
 
@@ -176,8 +180,11 @@ private:
     struct ClapValues;
     void processClapBlock (iplug::sample** inputs, iplug::sample** outputs, int frames, double& bpm);
 #endif
-#if defined VST3_API || defined CLAP_API
+#if defined VST3_API || defined CLAP_API || defined AUv3_API
     struct AutomationBuffer;
+#if defined AUv3_API
+    void processAUBlock (iplug::sample** inputs, iplug::sample** outputs, int frames, double bpm);
+#endif
     void renderSpan (iplug::sample** inputs, iplug::sample** outputs, int start, int length,
                      const softlotus::EffectChain::Automation* targets = nullptr);
     void updateAudioParameter (int id, double plain);

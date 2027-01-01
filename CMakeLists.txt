@@ -1,7 +1,14 @@
 cmake_minimum_required(VERSION 3.25)
 include(SoftLotus/Version.cmake)
 # Set the toolchain defaults before CMake enables any languages.
-if(CMAKE_HOST_APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
+    message(FATAL_ERROR "Use the Xcode generator for the iPad app and AUv3 extension")
+  endif()
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0" CACHE STRING "Minimum iPadOS version")
+  set(IPLUG2_IOS_DEPLOYMENT_TARGET "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+  set(IGRAPHICS_RENDERER METAL)
+elseif(CMAKE_HOST_APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
   set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Supported macOS architecture" FORCE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "${SOFTLOTUS_MACOS_MIN}" CACHE STRING "Minimum macOS version" FORCE)
   set(IPLUG2_UNIVERSAL OFF CACHE BOOL "Build a universal binary" FORCE)
@@ -10,7 +17,7 @@ project(SoftLotus VERSION "${SOFTLOTUS_VERSION}" LANGUAGES C CXX)
 
 include(CTest)
 
-option(SOFTLOTUS_BUILD_PLUGIN "Build the iPlug2 VST3, CLAP and (macOS) AU" ON)
+option(SOFTLOTUS_BUILD_PLUGIN "Build the platform plug-ins and the iPad host on iOS" ON)
 option(SOFTLOTUS_BUILD_STANDALONE "Build the iPlug2 standalone application" OFF)
 option(SOFTLOTUS_ENABLE_PLUGIN_VALIDATION "Enable pluginval/auval validation target" OFF)
 option(SOFTLOTUS_ENABLE_BENCHMARK "Enable offline benchmark target" ON)
@@ -48,7 +55,9 @@ if(SOFTLOTUS_BUILD_PLUGIN)
     if(NOT EXISTS "${IPLUG2_DIR}/iPlug2.cmake")
       message(FATAL_ERROR "Initialize iPlug2 with: git submodule update --init modules/iPlug2")
     endif()
-
+    set(use_bundled_iplug2 TRUE)
+  endif()
+  if(use_bundled_iplug2 AND NOT IOS)
     include(FetchContent)
     FetchContent_Declare(vst3_sdk
       GIT_REPOSITORY https://github.com/steinbergmedia/vst3sdk.git
@@ -79,6 +88,10 @@ if(SOFTLOTUS_BUILD_PLUGIN)
       PATTERN ".git" EXCLUDE)
   endif()
 
+  if(IOS AND NOT TARGET iPlug2::Extras::IWebViewControl)
+    # The effect does not use the SDK's optional web view.
+    add_library(iPlug2::Extras::IWebViewControl INTERFACE IMPORTED)
+  endif()
   include("${IPLUG2_DIR}/iPlug2.cmake")
   if(DEFINED softlotus_sdk_root)
     # The pinned framework initializes each imported target once. Redirect only

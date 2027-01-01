@@ -2,6 +2,9 @@
 
 #include "IControl.h"
 #include "AboutArtwork.h"
+#ifdef SOFTLOTUS_IPAD
+#include "../IPadEditor.h"
+#endif
 #include <algorithm>
 #include <functional>
 #include <string>
@@ -44,6 +47,9 @@ public:
         mHover = mFocus = Action::inactive;
         mLinkFallback = Action::inactive;
         Hide(false);
+#ifdef SOFTLOTUS_IPAD
+        softlotus::ui::ipad::reveal(*GetUI(), Panel().GetPadded(8));
+#endif
     }
 
     void Close()
@@ -105,6 +111,12 @@ public:
             g.FillRoundRect({255, 42, 50, 61}, r, 6);
             g.DrawRoundRect(hot ? accent : border, r, 6);
             const bool site = action == Action::website;
+#ifdef SOFTLOTUS_IPAD
+            if (action == mLinkFallback) {
+                g.DrawText(ui::IText(14, accent, mProduct.font), "Copied", r);
+                continue;
+            }
+#endif
             // Some extension hosts silently decline to open external URLs.
 #ifndef OS_IOS
             if (action == mLinkFallback)
@@ -251,10 +263,17 @@ private:
         if (action == Action::inactive) return;
         if (action == Action::close) return Close();
         const auto& url = action == Action::website ? mWebsite : mRepository;
+#ifdef SOFTLOTUS_IPAD
+        // An Audio Unit extension cannot launch another app.
+        softlotus::ui::ipad::copyAddress(url.c_str());
+        mLinkFallback = action;
+        SetDirty(false);
+#else
         if (!GetUI()->OpenURL(url.c_str())) {
             mLinkFallback = action;
             SetDirty(false);
         }
+#endif
     }
 
     Product mProduct;

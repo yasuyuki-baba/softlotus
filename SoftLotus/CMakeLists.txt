@@ -64,9 +64,14 @@ inline constexpr unsigned char logoSVG[] = R"svg(@logo_svg@)svg";
   endif()
   set(font_notices "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/LICENSE-Roboto.txt"
                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/LICENSE-MPLUS1p.txt")
+  set(softlotus_sources SoftLotus.cpp SoftLotus.h config.h resources/resource.h
+                        state/SessionState.cpp ui/Editor.cpp ui/PresetActions.cpp)
+  if(IOS)
+    include(apple/Targets.cmake)
+    return()
+  endif()
   iplug_add_plugin(SoftLotus
-    SOURCES SoftLotus.cpp SoftLotus.h config.h resources/resource.h
-            state/SessionState.cpp ui/Editor.cpp ui/PresetActions.cpp
+    SOURCES ${softlotus_sources}
     RESOURCES resources/fonts/Roboto-Regular.ttf resources/fonts/MPLUS1p-Regular.ttf ${font_notices}
     RC_INCLUDE_DIRS "${SOFTLOTUS_GENERATED}"
     FORMATS ${softlotus_formats}
@@ -209,6 +214,16 @@ if(SOFTLOTUS_ENABLE_TESTS)
     target_compile_features(softlotus-session-tests PRIVATE cxx_std_20)
     add_test(NAME softlotus-session-xml COMMAND softlotus-session-tests)
   endif()
+  add_executable(softlotus-ipad-layout-tests tests/IPadLayout.cpp)
+  target_compile_features(softlotus-ipad-layout-tests PRIVATE cxx_std_20)
+  softlotus_enable_warnings(softlotus-ipad-layout-tests)
+  add_test(NAME softlotus-ipad-layout COMMAND softlotus-ipad-layout-tests)
+  add_executable(softlotus-ipad-automation-tests tests/ipad/Automation.cpp)
+  target_link_libraries(softlotus-ipad-automation-tests PRIVATE softlotus-dsp)
+  softlotus_enable_warnings(softlotus-ipad-automation-tests)
+  add_test(NAME softlotus-ipad-automation COMMAND softlotus-ipad-automation-tests)
+  add_test(NAME softlotus-ipad-bundle COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/ipad/Bundle.py")
   find_package(Threads REQUIRED)
   add_executable(softlotus-thread-tests tests/ThreadTests.cpp)
   target_compile_features(softlotus-thread-tests PRIVATE cxx_std_20)
@@ -231,8 +246,11 @@ if(SOFTLOTUS_ENABLE_TESTS)
   target_link_libraries(softlotus-tests PRIVATE softlotus-dsp)
   softlotus_enable_warnings(softlotus-tests)
   # Keep the documented portable build target sufficient for a full CTest run.
-  add_dependencies(softlotus-tests softlotus-thread-tests)
-  add_custom_target(softlotus-test-run COMMAND softlotus-tests COMMAND softlotus-thread-tests
+  add_dependencies(softlotus-tests softlotus-thread-tests
+    softlotus-ipad-layout-tests softlotus-ipad-automation-tests)
+  add_custom_target(softlotus-test-run
+    COMMAND softlotus-tests COMMAND softlotus-thread-tests
+    COMMAND softlotus-ipad-layout-tests COMMAND softlotus-ipad-automation-tests
     DEPENDS softlotus-tests USES_TERMINAL)
   add_test(NAME softlotus-adapters
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AdapterTests.cmake")

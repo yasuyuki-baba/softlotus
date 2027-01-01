@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Build an atmospheric reverb for shoegaze guitar in desktop DAWs.
+Build an atmospheric reverb for shoegaze guitar in desktop DAWs and on iPad.
 
 ## 2. Sound and character
 
@@ -13,6 +13,8 @@ The defining sound is a dense, spacious tail with floating upper harmonics. Pres
 ### 3.1 Targets
 
 Build VST® 3 and CLAP desktop plug-ins for Linux, macOS and Windows. Deliver AU on macOS. Target Apple Silicon (arm64) only on macOS 12 or later.
+
+Target iPadOS 16 or later with an AUv3 effect and a standalone app that hosts the same extension. Preserve the desktop parameter addresses, six factory slots, presets, A/B session data and DSP. Support touch editing, rotation and compact host windows. Require explicit opt-in to live monitoring and stop it on unsafe output routes, interruptions and backgrounding. Keep the microphone permission in the containing app.
 
 ### 3.2 Outside the initial release
 
@@ -125,6 +127,8 @@ Verify stable real-time playback at 48 and 96 kHz. Keep CPU use practical under 
 Fade the reverb stage out over 30 ms on bypass. Fade it back in over 30 ms, except when restarting a fully bypassed serial reverb at 100% Reverb Mix. In that case allow 180 ms plus Reverb PreDelay for the return to build. Once fully off, pass the input through in serial routing and return silence from the parallel reverb branch. Clear the reverb history and discard input that reaches the reverb while it is fully bypassed. Keep upstream delay buffers running so later echoes can enter the reverb after it resumes. With reverb enabled, preserve delayed reflections and the natural tail during silence. Keep modulation phase and parameter smoothing current while idle. After an impulse, the reverb must decay in silence even when Decay and High Decay change simultaneously.
 
 ## 13. CI and delivery
+
+Keep the iPad development build separate from desktop releases. Verify the unsigned app archive and exercise the installed extension and standalone editor on the iPad simulator. Test physical audio routes on a signed device build before distribution.
 
 Use GitHub Actions to automate at least the following:
 

@@ -261,6 +261,30 @@ Compare the average, P99, maximum and overrun count across repeated runs on the 
 
 Continuous Mix, Mid Frequency, Decay and synchronized tempo changes can run through the stereo SIMD path. A fixed buffer holds at most 128 samples of targets within the current callback. Each stage consumes its target at the original sample offset. Mid Frequency sweeps interpolate the four bell coefficients in two double-precision pairs on SSE2 and NEON. The filter uses the resulting four single-precision coefficients for both channels. Silent catch-up after a host gap can advance the same tiles while discarding the output. Unsupported automation lanes, route transitions and partial tiles retain the general processing path.
 
+## iPad app and AUv3
+
+The iPadOS 16+ target builds a SwiftUI app and an embedded AUv3 audio effect (`aufx Slts BABA`). The app loads the same extension a host sees. Only the extension links the C++ DSP and Metal editor. The app manages live input and saves its own session on backgrounding. See [iPad controls and monitoring](user-guide.md#ipad).
+
+Use an Apple Silicon Mac with Xcode 15 or later, the iOS SDK, an installed iPad simulator runtime and the prerequisites above. From the repository root, run the two builds in separate build directories.
+
+```sh
+git submodule update --init modules/iPlug2
+bash SoftLotus/scripts/build-ipad.sh simulator
+bash SoftLotus/scripts/build-ipad.sh device
+```
+
+The simulator script creates a temporary iPad, installs the app and checks AU discovery, the six factory presets, 43 parameter addresses and session recall. An offline impulse must leave a finite wet tail with stereo, mono-to-stereo and mono routing. A second launch checks the editor and shared preset files and saves `build/ipad-simulator/iPad.png`. No microphone is needed. The script deletes its simulator when finished.
+
+The device script creates an unsigned archive at `build/ipad-device/SoftLotus.xcarchive`. Both scripts verify the app, extension, identifiers, versions, architecture and bundled resources. The [iPad workflow](../.github/workflows/ipad.yml) runs these checks separately from desktop packaging. It uploads only the simulator screenshot.
+
+### Run on a physical iPad
+
+1. Set `SOFTLOTUS_APP_ID` to a bundle ID registered to your team before running the device script. The default is `io.github.yasuyuki-baba.SoftLotus`. The app and extension share `SOFTLOTUS_VERSION` (default `0.0.0`) and `SOFTLOTUS_APP_BUILD` (default `1`).
+2. Open `build/ipad-device/SoftLotus.xcodeproj` and select the `SoftLotus` scheme. In Signing & Capabilities, assign your team and the appropriate provisioning profile to each target. The extension ID is the app ID followed by `.AUv3`.
+3. Register `group.<app-id>` and enable that App Group on both targets. Enable Inter-App Audio on the containing app for hosting. Only the app requests microphone access, and only when the user starts monitoring.
+4. Build and run on the iPad. Keep the output level low. Test a mono guitar input and a stereo interface with headphones. Check permission denial, built-in speaker protection, unplugging, interruptions and backgrounding. Verify that monitoring stays off until restarted by the user.
+5. Open the effect in an AUv3 host. Test tempo sync, automation, bypass, session recall including A/B, shared user presets, rotation and a compact editor. Check tails and audio stability at 44.1, 48 and 96 kHz where the interface supports them.
+
 ## macOS standalone app
 
 Run these commands from the repository root. After launch, select an audio input device and grant microphone access in macOS to process external audio.
