@@ -6,8 +6,6 @@
 [![iPlug2](https://img.shields.io/badge/Framework-iPlug2-orange.svg)](https://github.com/iPlug2/iPlug2)
 [![DeepWiki](https://img.shields.io/badge/DeepWiki-softlotus-blue.svg)](https://deepwiki.com/yasuyuki-baba/softlotus)
 
-<img align="right" alt="VST® Compatible" src="docs/licenses/vst-compatible.png" width="96">
-
 **Atmospheric Reverb for shoegaze and dream pop** · VST® 3 · CLAP · Audio Unit
 
 Strike a chord and mute the strings. The reverb blooms, then two echoes carry the tail across the stereo field. Turn **Mix** down to bring the pick attack forward, or leave it at 100% and let the tail carry the next chord.

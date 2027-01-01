@@ -2,11 +2,9 @@
 
 ## Current scope
 
-<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
-
 Soft Lotus Reverb is an atmospheric reverb for shoegaze guitar. The [product requirements](requirements.md) define the release criteria. The [sound design notes](sound-design.md) explain the reference settings and tuning decisions.
 
-- Desktop formats include VST® 3 and CLAP on Linux, macOS and Windows, plus AU on macOS.
+- The [installation table](../README.md#install) lists the supported plug-in formats for Linux, macOS and Windows.
 - The shared DSP combines compression, EQ, stereo delay, reverb and Symphonic. Diffusion and modulation produce the floating upper harmonics.
 - Basic and Advanced share the signal flow, preset library, A/B comparison and 43 host parameters. Six factory programs ship as XML and are embedded in the plug-in.
 
@@ -29,7 +27,3 @@ Record host versions and results for at least two DAWs on each supported OS. Cov
 - Extend testing to 44.1 kHz, 64- and 512-sample buffers, additional hosts and long sessions.
 - Install each release archive in a clean environment. Verify factory XML installation, preservation of user presets, plug-in discovery and the [installation instructions](INSTALL.md).
 - Check the release version, archive contents, notices and checksums against the [delivery requirements](requirements.md#13-ci-and-delivery).
-
----
-
-VST is a registered trademark of Steinberg Media Technologies GmbH.

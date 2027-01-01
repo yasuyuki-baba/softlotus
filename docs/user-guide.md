@@ -1,7 +1,5 @@
 # Soft Lotus user guide
 
-<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
-
 [Overview and audio](../README.md) · [Installation](INSTALL.md)
 
 For a mono guitar track, select **mono to stereo** in a host that offers this layout. The dry signal reaches both channels at its original level, while the delay and reverb can spread across the stereo field. With a mono output, the plug-in averages the left and right returns. Stereo in and out remains the default.

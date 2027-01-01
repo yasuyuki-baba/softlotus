@@ -1,12 +1,10 @@
 # Guitar demos
 
-<img align="right" alt="VST® Compatible" src="../licenses/vst-compatible.png" width="96">
-
 [Play the three-preset demo](soft-lotus-guitar-demo.mp3?raw=true) · [Track times](../../README.md#listen)
 
 ## All performances
 
-Play the dry guitar first, then choose a preset in the same column. All clips are level-matched stereo MP3s. The same presets ship with the VST® 3, CLAP and Audio Unit editions.
+Play the dry guitar first, then choose a preset in the same column. The stereo MP3s are level-matched. Every plug-in format includes all six presets.
 
 | Sound | Arpeggio · 68 BPM | Slow loop · 71 BPM | Straight strum · 72 BPM |
 |---|---|---|---|
@@ -37,7 +35,3 @@ The Freesound pages for “Clean Strumming & Arpeggio” by loudernoises and “
 Daniel Farrell publishes Riff 1 under [CC0 1.0](https://github.com/danieljfarrell/dry-guitar-samples/blob/cd4e940e13eebb378c193d3313754a74f34ff817/LICENSE).
 
 The CC0 dedications cover the source recordings. They do not grant rights to the finished demo video, the Soft Lotus artwork or third-party trademarks.
-
----
-
-VST is a registered trademark of Steinberg Media Technologies GmbH.

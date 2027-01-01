@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 
 from embed_presets import factory_xml
+from installation_guide import offline_guide
 
 RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 PROJECT = RESOURCES.parents[1]
@@ -143,7 +144,9 @@ def verify_archive(path, platform, presets, version, output, signed_payload=None
                 if struct.pack("<6I", 0xFEEF04BD, 0x10000, ms, ls, ms, ls) not in data:
                     raise ValueError(f"Expected Windows file and product version {version}: {name}")
 
-        guide = check_copy("INSTALL.md", PROJECT / "docs/INSTALL.md")
+        guide = read("INSTALL.md")
+        if guide != offline_guide(PROJECT / "docs/INSTALL.md"):
+            raise ValueError("Unexpected offline installation guide: INSTALL.md")
         check_copy("licenses/vst-compatible.png", PROJECT / "docs/licenses/vst-compatible.png")
         check_copy("licenses/GPL-3.0.txt", PROJECT / "LICENSE")
         for notice in font_licenses:

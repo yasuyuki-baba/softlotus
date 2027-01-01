@@ -1,7 +1,5 @@
 # Install Soft Lotus Reverb
 
-<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
-
 Soft Lotus is available as VST® 3 and CLAP on all three platforms and as an Audio Unit on macOS.
 
 Close your DAW and [verify the download](#verify-a-download). On macOS and Windows, choose the installer or the manual archive. Linux uses manual installation. Avoid installing duplicate copies of a format in different folders. Only run software from a source you trust. The Windows installer is unsigned.

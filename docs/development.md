@@ -10,8 +10,6 @@ The root CMake project loads iPlug2 from `modules/iPlug2` and adds the [SoftLotu
 
 ## Plug-in identity
 
-<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
-
 Keep the manufacturer code `BABA` and plug-in code `Slts` stable. They identify the Audio Unit (`aufx Slts BABA`) and form the last eight bytes of the VST® 3 processor ID. The CLAP ID is `io.github.yasuyuki-baba.SoftLotus`.
 
 ## Prerequisites
@@ -194,7 +192,7 @@ From `main`, run **CD Release** with **Sign and notarize a macOS candidate from 
 
 A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing.
 
-All platforms also provide a manual tarball. The script stages the bundles, notices and guide in a temporary directory under `dist/`. It sets the UID and GID of each tar entry to 0 and leaves the user and group names empty. Check the archive and checksum in `dist/` using the [installation guide](INSTALL.md). Every archive includes this guide.
+All platforms also provide a manual tarball. The script stages the bundles, notices and guide in a temporary directory under `dist/`. Packaging adds the VST Compatible logo to the offline copy of the [installation guide](INSTALL.md). The tar archive and the installers use the same copy. Each tar entry has UID and GID 0 and empty user and group names. Follow the guide to verify the checksum in `dist/`.
 
 ## DSP tests and benchmarks
 

@@ -12,8 +12,6 @@ The defining sound is a dense, spacious tail with floating upper harmonics. Pres
 
 ### 3.1 Targets
 
-<img align="right" alt="VST® Compatible" src="licenses/vst-compatible.png" width="96">
-
 Build VST® 3 and CLAP desktop plug-ins for Linux, macOS and Windows. Deliver AU on macOS. Target Apple Silicon (arm64) only on macOS 12 or later.
 
 ### 3.2 Outside the initial release
