@@ -39,7 +39,7 @@ struct AUHost {
         note.value = 10
         try await AUv3Checks.waitFor("Delay note not applied") { note.value == 10 }
         var quarter: AUValue = 6
-        try AUv3Checks.require(note.string(from: nil) == "1/8D" && note.string(from: &quarter) == "1/4"
+        try AUv3Checks.require(note.string(fromValue: nil) == "1/8D" && note.string(fromValue: &quarter) == "1/4"
                               && note.value == 10, "Incorrect delay note text")
         for value in ["5.6 s", "5,6 s"] {
             try AUv3Checks.require(abs(decay.value(from: value) - 5.6) < 0.001, "Incorrect Decay for \(value)")
