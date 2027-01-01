@@ -308,25 +308,32 @@ int main (int argc, char** argv)
         XDestroyImage (image);
         return pixels;
     };
-    auto checkVersion = [&] {
-        // Compare only the logo area, with the pointer over it in every sample.
-        auto logoPixels = [&] { return headerPixels (24, 142); };
-        move (40, 29);
-        const auto logo = logoPixels();
+    auto checkAbout = [&] (int height) {
+        CLAPState before, after;
+        require (before.save (plugin), "Cannot snapshot the sound before About");
+        const auto original = headerPixels (24, 142);
         click (40, 29);
-        const auto version = logoPixels();
-        require (version != logo, "Clicking the lotus icon did not reveal the version");
-        move (172, 29);
-        move (108, 29);
-        require (logoPixels() == logo, "Leaving the header did not restore the logo");
+        const auto dimmed = headerPixels (24, 142);
+        require (dimmed != original, "Clicking the lotus icon did not open About");
+        move (480, height / 2);
+        press (4);
+        pump();
+        require (headerPixels (24, 142) == dimmed, "Moving away dismissed About");
+        key (XK_Escape);
+        pump();
+        require (headerPixels (24, 142) == original, "Escape did not dismiss About");
         click (108, 29);
-        require (logoPixels() == version, "Clicking the wordmark did not reveal the version");
+        require (headerPixels (24, 142) == dimmed, "The wordmark did not reopen About");
+        click (707, height / 2 - 127);
+        require (headerPixels (24, 142) == original, "The About close button did not work");
         click (40, 29);
-        require (logoPixels() == logo, "A second click did not restore the logo");
+        click (648, 29); // Would change the comparison side if the click leaked through.
+        require (headerPixels (24, 142) == original, "Clicking the backdrop did not dismiss About");
+        require (after.save (plugin) && before.bytes == after.bytes, "About changed the session");
     };
     pump();
     size (960, 552);
-    checkVersion();
+    checkAbout (552);
     using namespace softlotus::effects;
     // Record the event order per host parameter, including both bindings of compound controls.
     using EventLog = std::array<std::string, fxID (fxParameterCount)>;
@@ -936,7 +943,7 @@ int main (int argc, char** argv)
 
     click (881, 29);
     size (960, 860);
-    checkVersion();
+    checkAbout (860);
     require (std::abs (value (softlotus::decay) - updated) < 1e-6, "View change affected sound");
     CLAPState snapshot;
     require (snapshot.save (plugin), "Cannot save A/B state");

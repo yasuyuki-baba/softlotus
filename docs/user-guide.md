@@ -4,7 +4,7 @@
 
 For a mono guitar track, select **mono to stereo** in a host that offers this layout. The dry signal reaches both channels at its original level, while the delay and reverb can spread across the stereo field. With a mono output, the plug-in averages the left and right returns. Stereo in and out remains the default.
 
-In Basic or Advanced, click the lotus icon or **Soft Lotus** in the upper left to see the build version. In the VST® 3 edition, the header also shows the trademark notice. Click again or move the pointer away to bring back the logo.
+Click the lotus icon or **Soft Lotus** at the upper left of either view to open **About**. It shows the build version, active plug-in format, credits and links to the product website and GitHub. Click the close button or outside the panel to return to your sound. You can also press Escape if the host passes the key to the editor.
 
 ## Choose a preset
 
@@ -54,7 +54,7 @@ A and B each remember one edited sound. If you edit a second sound before clicki
 
 ### Save your own presets
 
-Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
+Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST® 3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
 
 Names can use up to 48 UTF-8 bytes. Most Japanese characters use three bytes each. To change a name, use **Rename** so the filename and the name inside the XML stay in sync. Copy and paste from another application if your host does not support your input method.
 

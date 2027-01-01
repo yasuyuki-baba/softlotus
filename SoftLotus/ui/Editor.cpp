@@ -7,6 +7,7 @@
 #endif
 #include "SoftLotusLogo.h"
 #include "Palette.h"
+#include "about/AboutPanel.h"
 #include "PresetControl.h"
 #include "AdvancedControls.h"
 #include "ParameterControl.h"
@@ -45,25 +46,18 @@ public:
     LogoButton (const IRECT& bounds, const ISVG& image) : IControl (bounds), logo (image)
     {
         mDblAsSingleClick = true;
+        SetTooltip ("About Soft Lotus");
     }
 
     void Draw (IGraphics& g) override
     {
-        if (showVersion)
-        {
-            g.FillRoundRect (palette::panel, mRECT, 4);
-            g.DrawText (IText (17.f, palette::accent), "v" PLUG_VERSION_STR, mRECT);
-        }
-        else if (logo.IsValid())
-            g.DrawSVG (logo, mRECT);
-        else
-            g.DrawText (IText (19.f, palette::label), PLUG_NAME, mRECT);
+        if (logo.IsValid()) g.DrawSVG (logo, mRECT);
+        else g.DrawText (IText (19.f, palette::label), PLUG_NAME, mRECT);
     }
 
     void OnMouseDown (float, float, const IMouseMod& mod) override
     {
-        if (!mod.L) return;
-        displayVersion (!showVersion);
+        if (mod.L) GetUI()->GetControlWithTag (aboutTag)->As<babab::AboutPanel>()->Open();
     }
 
     void OnMouseOver (float x, float y, const IMouseMod& mod) override
@@ -74,24 +68,12 @@ public:
 
     void OnMouseOut() override
     {
-        displayVersion (false);
         if (GetMouseIsOver()) GetUI()->SetMouseCursor();
         IControl::OnMouseOut();
     }
 
 private:
-    void displayVersion (bool visible)
-    {
-        if (showVersion == visible) return;
-        showVersion = visible;
-#if defined VST3_API
-        GetUI()->GetControlWithTag (creditTag)->Hide (!visible);
-#endif
-        SetDirty (false);
-    }
-
     ISVG logo;
-    bool showVersion = false;
 };
 
 // Match the ten Advanced menu choices without changing host automation resolution.
@@ -146,9 +128,6 @@ void resizeEditor (IGraphics* graphics, const EditorLayout& layout, const IRECT&
     graphics->GetControlWithTag (diagramTag)->SetTargetAndDrawRECTs (layout.diagramBounds);
     graphics->GetControlWithTag (logoTag)->SetTargetAndDrawRECTs (layout.logoBounds);
     graphics->GetControlWithTag (presetTag)->SetTargetAndDrawRECTs (layout.presetBounds);
-#if defined VST3_API
-    graphics->GetControlWithTag (creditTag)->SetTargetAndDrawRECTs (layout.presetBounds.Union (layout.copyBounds));
-#endif
     graphics->GetControlWithTag (routingTag)->SetTargetAndDrawRECTs (layout.routingBounds);
     graphics->GetControlWithTag (routeMenuTag)->SetTargetAndDrawRECTs (bounds);
     graphics->GetControlWithTag (flowTag)->SetTargetAndDrawRECTs (layout.flowBounds);
@@ -255,6 +234,14 @@ void syncStageControls (IGraphics* graphics, const std::array<bool, fxParameterC
 }
 }
 
+bool SoftLotus::OnHostRequestingAboutBox()
+{
+    auto* panel = GetUI() ? GetUI()->GetControlWithTag (aboutTag) : nullptr;
+    if (!panel) return false;
+    panel->As<babab::AboutPanel>()->Open();
+    return true;
+}
+
 void SoftLotus::OnUIClose()
 {
     visualLevels.setVisible (false);
@@ -338,13 +325,6 @@ void SoftLotus::configureEditor()
             button->SetDirty (false);
         }, "A > B", headerStyle);
         graphics->AttachControl (copy, copyTag);
-#if defined VST3_API
-        // The 34-pixel header is too short for the minimum logo size.
-        auto* credit = new ITextControl (layout.presetBounds.Union (layout.copyBounds),
-            "VST\xc2\xae 3   -   VST is a registered trademark of Steinberg Media Technologies GmbH.",
-            IText (15.f, palette::label), palette::background);
-        graphics->AttachControl (credit, creditTag)->Hide (true);
-#endif
         for (int group = 0; group < static_cast<int> (titles.size()); ++group)
         {
             graphics->AttachControl (new IPanelControl (layout.panels[group], palette::panel), panelTag + group);
@@ -384,6 +364,17 @@ void SoftLotus::configureEditor()
         graphics->AttachControl (new RoutingButton (layout.routingBounds, *menu), routingTag);
         graphics->AttachControl (menu, routeMenuTag);
         menu->Hide (true);
+        graphics->AttachControl (new babab::AboutPanel (bounds,
+            { PLUG_NAME, "softlotus", DEFAULT_FONT, palette::accent },
+            [logo] (IGraphics& g, const IRECT& r) {
+                if (logo.IsValid()) g.DrawSVG (logo, r);
+                else g.DrawText (IText (24, palette::label), PLUG_NAME, r);
+            }), aboutTag);
+        // The host can forward keys even when the pointer has left the editor.
+        graphics->SetKeyHandlerFunc ([graphics] (const iplug::IKeyPress& key, bool up) {
+            auto* panel = graphics->GetControlWithTag (aboutTag);
+            return panel && !panel->IsHidden() && (up || panel->OnKeyDown (0, 0, key));
+        });
         // Host automation, preset changes and either view share the same switches.
         graphics->SetDisplayTickFunc ([this, graphics, flow, diagram, presetHeader, comparison, copy,
                                        previous = std::array<bool, fxParameterCount> {}, initial = true] () mutable {

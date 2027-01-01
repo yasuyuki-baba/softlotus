@@ -54,6 +54,10 @@ inline constexpr unsigned char logoSVG[] = R"svg(@logo_svg@)svg";
 }
 ]=] @ONLY)
 
+  set(BABAB_VST_LOGO "${PROJECT_SOURCE_DIR}/docs/licenses/vst-compatible.png")
+  include(ui/about/AboutAssets.cmake)
+  set_property(SOURCE ui/Editor.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/about")
+
   set(softlotus_formats VST3 CLAP AU)
   if(SOFTLOTUS_BUILD_STANDALONE)
     list(APPEND softlotus_formats APP)

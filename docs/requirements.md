@@ -26,6 +26,8 @@ Follow Compressor and EQ with Chain PreDelay and the selected routing. Support r
 
 ## 5. User interface and controls
 
+Open About from the product logo in Basic or Advanced. Show the build version, active format, credits and links to the product website and GitHub. Embed only the active format's artwork and leave the standalone build unbranded by format. Opening and closing About must preserve the view and session.
+
 Share A/B comparison across Basic and Advanced. On first use, B starts with the saved settings for A's selected preset unless the user copied A first. Each side retains its own slot and all parameter values. Copy replaces the inactive side. Preset changes and automation affect only the active side. Save the active side and alternate sound with the session.
 
 When a host saves during a preset recall, A/B switch or Undo, return one complete sound and its matching references. Report a user sound to AU hosts by name with preset number -1 while preserving the internal factory slot.
