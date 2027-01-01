@@ -163,6 +163,7 @@ private:
     Sound referenceSound (const Session& current) const;
     void applySound (const Sound& sound, const Sound* alternate = nullptr);
     void configureEditor();
+    bool OnHostRequestingAboutBox() override;
     void OnUIClose() override;
 #endif
 

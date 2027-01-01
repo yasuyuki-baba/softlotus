@@ -113,6 +113,10 @@ void checkEditorSession (IComponent& component, IEditController& controller, Tim
         return after;
     };
     pump (3);
+    const auto beforeAbout = handler->save();
+    click (40, 29);
+    click (606, 29); // The backdrop should dismiss About without selecting A.
+    require (handler->begins.empty() && beforeAbout == handler->save(), "About leaked a VST3 gesture");
     const auto onA = check ([&] { click (606, 29); }); // Switch from Bridge on B to edited Verse on A.
     check ([&] {
         click (340, 29);
