@@ -12,13 +12,7 @@ private typealias EditorController = UIViewController
 
 // The standalone player hosts the installed effect and its editor. Monitoring
 // is a separate, explicit action so opening the app never activates a mic.
-#if os(macOS)
-private struct Editor: NSViewControllerRepresentable {
-    let controller: NSViewController
-    func makeNSViewController(context: Context) -> NSViewController { controller }
-    func updateNSViewController(_ controller: NSViewController, context: Context) {}
-}
-#else
+#if os(iOS)
 private struct Editor: UIViewControllerRepresentable {
     let controller: UIViewController
     func makeUIViewController(context: Context) -> UIViewController { controller }
@@ -34,13 +28,27 @@ private final class Player: ObservableObject {
     @Published private(set) var starting = false
     @Published private(set) var needsSettings = false
     @Published private(set) var message = "Connect headphones or an audio interface before monitoring."
+    #if os(macOS)
+    @Published var audioSettings = MacAudioSettings.load() {
+        didSet { audioSettings.save() }
+    }
+    var stereo: Bool {
+        get { audioSettings.stereo }
+        set {
+            audioSettings.stereo = newValue
+            audioSettings.inputChannel = 0
+        }
+    }
+    #else
     @Published var stereo = false
+    #endif
 
     private let stateKey = "SoftLotus.StandaloneState"
     #if os(iOS)
     private let session = AVAudioSession.sharedInstance()
     #endif
     private var loading = false
+    private var startTask: Task<Void, Never>?
     private var effect: AVAudioUnit?
     private var engine: AVAudioEngine?
     private var audioEvents: AnyCancellable?
@@ -128,13 +136,23 @@ private final class Player: ObservableObject {
     }
     #endif
 
-    func start() async {
+    func monitor() {
         guard let effect, !starting, !running else { return }
         starting = true
+        startTask = Task { await start(effect) }
+    }
+
+    private func start(_ effect: AVAudioUnit) async {
+        guard !Task.isCancelled else { return }
         needsSettings = false
         let allowed = await permission()
-        guard starting else { return } // The app may have entered the background.
-        defer { starting = false }
+        guard !Task.isCancelled else { return } // The app may have entered the background.
+        defer {
+            if !Task.isCancelled {
+                starting = false
+                startTask = nil
+            }
+        }
         guard allowed else {
             message = "Allow microphone access in Settings to use live input."
             needsSettings = true
@@ -143,9 +161,8 @@ private final class Player: ObservableObject {
 
         do {
             #if os(macOS)
-            guard let devices = MacAudio() else {
-                return stop("Choose a microphone or input device and headphones or an interface in Sound settings.")
-            }
+            let devices = try await MacAudioRoute.prepare(audioSettings)
+            try Task.checkCancellation()
             #else
             try session.setCategory(.playAndRecord, mode: .measurement)
             try? session.setPreferredIOBufferDuration(128.0 / 48_000.0)
@@ -156,6 +173,9 @@ private final class Player: ObservableObject {
             #endif
 
             let graph = AVAudioEngine()
+            #if os(macOS)
+            try devices.selectDevices(on: graph)
+            #endif
             let input = graph.inputNode
             let source = input.outputFormat(forBus: 0)
             let channels: AVAudioChannelCount = stereo && source.channelCount >= 2 ? 2 : 1
@@ -175,6 +195,9 @@ private final class Player: ObservableObject {
             graph.connect(mixer, to: effect, format: send)
             graph.connect(effect, to: graph.mainMixerNode, format: output)
             #if os(macOS)
+            try devices.connectOutput(on: graph)
+            // Keep the graph silent until the running engine confirms both devices.
+            graph.mainMixerNode.outputVolume = 0
             audioEvents = try devices.observe(graph) { [weak self, weak graph] in
                 guard let self, let graph, graph === self.engine else { return }
                 self.stop("Audio route changed. Check your connections before restarting.")
@@ -185,9 +208,10 @@ private final class Player: ObservableObject {
             #endif
             try graph.start()
             #if os(macOS)
-            guard devices == MacAudio() else { return stop("Audio devices changed. Check your connections.") }
-            let name = "System input"
-            let destination = "System output"
+            try devices.verifyRunningRoute(on: graph)
+            graph.mainMixerNode.outputVolume = 1
+            let name = devices.input.name
+            let destination = devices.output.name
             #else
             guard safeOutput, ports == routeIDs else { return stop("Audio output changed. Check your connections.") }
             let route = session.currentRoute
@@ -197,7 +221,7 @@ private final class Player: ObservableObject {
             running = true
             message = "\(name) (\(channels == 1 ? "mono" : "stereo")) → \(destination)"
         } catch {
-            stop(error.localizedDescription)
+            if !Task.isCancelled { stop(error.localizedDescription) }
         }
     }
 
@@ -223,6 +247,8 @@ private final class Player: ObservableObject {
     #endif
 
     func stop(_ reason: String = "Monitoring stopped.") {
+        startTask?.cancel()
+        startTask = nil
         starting = false
         running = false
         audioEvents = nil
@@ -241,6 +267,9 @@ private final class Player: ObservableObject {
 @main
 struct SoftLotusApp: App {
     @StateObject private var player = Player()
+    #if os(macOS)
+    @State private var showingAudioSettings = false
+    #endif
     @Environment(\.scenePhase) private var phase
     private let accent = Color(red: 105/255, green: 206/255, blue: 187/255)
 
@@ -277,9 +306,18 @@ struct SoftLotusApp: App {
             .pickerStyle(.segmented)
             .frame(maxWidth: 166)
             .disabled(player.running || player.starting)
+            #if os(macOS)
+            Button { showingAudioSettings = true } label: {
+                Label("Audio Settings", systemImage: "gearshape")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 24, height: 28)
+            }
+            .help(player.running ? "Stop monitoring to change audio settings" : "Audio Settings (⌘,)")
+            .disabled(player.running || player.starting)
+            #endif
             Button {
                 if player.running { player.stop() }
-                else { Task { await player.start() } }
+                else { player.monitor() }
             } label: {
                 Label(player.running ? "Stop" : "Monitor", systemImage: player.running ? "stop.fill" : "play.fill")
                     .frame(minWidth: 94, minHeight: 32)
@@ -341,6 +379,9 @@ struct SoftLotusApp: App {
                 // Leave the full 960 x 552 editor above the 64-point monitor bar.
                 .frame(minWidth: 860, idealWidth: 960, maxWidth: .infinity,
                        minHeight: 616, idealHeight: 616, maxHeight: .infinity)
+                .sheet(isPresented: $showingAudioSettings) {
+                    MacAudioPanel(settings: $player.audioSettings)
+                }
                 .onDisappear { player.background() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     player.background()
@@ -356,7 +397,14 @@ struct SoftLotusApp: App {
         }
         #if os(macOS)
         // A single hosted AU view controller must belong to just one window.
-        .commands { CommandGroup(replacing: .newItem) {} }
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .appSettings) {
+                Button("Audio Settings…") { showingAudioSettings = true }
+                    .keyboardShortcut(",", modifiers: .command)
+                    .disabled(player.running || player.starting || player.editor == nil)
+            }
+        }
         #endif
     }
 }

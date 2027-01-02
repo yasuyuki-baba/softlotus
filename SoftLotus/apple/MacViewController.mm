@@ -22,6 +22,7 @@ void suggestDesktopFolder (NSOpenPanel* panel)
 
 @interface SoftLotusViewport : NSScrollView
 @property(nonatomic, weak) NSWindow* presetSheet;
+@property(nonatomic, weak) NSViewController* controller;
 @end
 
 @implementation SoftLotusViewport
@@ -98,7 +99,8 @@ void softlotus::presets::promptForUserFolder (void* editor, FolderChosen onChose
 
 - (void)loadView
 {
-    NSScrollView* viewport = [[SoftLotusViewport alloc] initWithFrame:NSMakeRect (0, 0, PLUG_WIDTH, PLUG_HEIGHT)];
+    SoftLotusViewport* viewport = [[SoftLotusViewport alloc] initWithFrame:NSMakeRect (0, 0, PLUG_WIDTH, PLUG_HEIGHT)];
+    viewport.controller = self;
     viewport.backgroundColor = [NSColor colorWithRed:28./255 green:32./255 blue:38./255 alpha:1];
     viewport.hasVerticalScroller = YES;
     viewport.hasHorizontalScroller = YES;
@@ -134,6 +136,19 @@ void softlotus::presets::promptForUserFolder (void* editor, FolderChosen onChose
 }
 @end
 
+void SoftLotus::requestMacEditorSize()
+{
+    // Publish the tab's natural size only on a tab switch. The remote host
+    // decides whether to resize, and its layout callbacks set the actual size.
+    auto* ui = GetUI();
+    if (!ui) return;
+    auto* viewport = viewportForCanvas ((__bridge NSView*)ui->GetWindow());
+    NSViewController* controller = viewport.controller;
+    const int height = advancedView ? advancedEditorHeight : PLUG_HEIGHT;
+    if (!controller || controller.preferredContentSize.height == height) return;
+    controller.preferredContentSize = NSMakeSize (viewport.bounds.size.width, height);
+}
+
 void SoftLotus::OnParentWindowResize (int width, int height)
 {
     if (width <= 0 || height <= 0) return;
@@ -141,5 +156,5 @@ void SoftLotus::OnParentWindowResize (int width, int height)
     hostHeight = height;
     if (auto* ui = GetUI())
         ui->Resize (std::clamp (width, PLUG_MIN_WIDTH, PLUG_MAX_WIDTH),
-                    std::clamp (height, advancedView ? 860 : PLUG_MIN_HEIGHT, PLUG_MAX_HEIGHT), 1.f, false);
+                    std::clamp (height, advancedView ? advancedEditorHeight : PLUG_MIN_HEIGHT, PLUG_MAX_HEIGHT), 1.f, false);
 }

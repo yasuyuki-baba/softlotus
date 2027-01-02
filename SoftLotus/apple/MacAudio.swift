@@ -1,44 +1,73 @@
 import AppKit
+import AudioToolbox
 import AVFoundation
 import Combine
 import CoreAudio
 
-// AVAudioEngine follows the Mac's default devices. A headphone unplug can
-// change just the data source of the same output, leaving its device ID intact.
-struct MacAudio: Equatable {
-    private static let system = AudioObjectID(kAudioObjectSystemObject)
-    private static let outputScope = kAudioObjectPropertyScopeOutput
-    private let input: AudioDeviceID
-    private let output: AudioDeviceID
-    private let source: UInt32?
-
-    private static func property(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                                 _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> UInt32? {
-        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var result: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &result) == noErr,
-              size == MemoryLayout<UInt32>.size else { return nil }
-        return result
+extension MacAudioRoute {
+    // Select the devices on this engine only. Some drivers require an
+    // aggregate device for duplex I/O, so verify both ends after binding.
+    func selectDevices(on graph: AVAudioEngine) throws {
+        let capture = graph.inputNode.auAudioUnit
+        let playback = graph.outputNode.auAudioUnit
+        if capture.deviceID != input.id { try capture.setDeviceID(input.id) }
+        if playback.deviceID != output.id { try playback.setDeviceID(output.id) }
+        try checkDevices(on: graph)
     }
 
-    init?() {
-        guard let input = Self.property(Self.system, kAudioHardwarePropertyDefaultInputDevice),
-              let output = Self.property(Self.system, kAudioHardwarePropertyDefaultOutputDevice),
-              input != kAudioObjectUnknown, output != kAudioObjectUnknown,
-              let transport = Self.property(output, kAudioDevicePropertyTransportType) else { return nil }
-        let source = Self.property(output, kAudioDevicePropertyDataSource, Self.outputScope)
-        if transport == kAudioDeviceTransportTypeBuiltIn {
-            // A wired headphone jack can be its own built-in device with a
-            // headphone terminal rather than an 'hdpn' data source.
-            let stream = Self.property(output, kAudioDevicePropertyStreams, Self.outputScope)
-            let terminal = stream.flatMap { Self.property($0, kAudioStreamPropertyTerminalType) }
-            guard source == 0x6864706E || terminal == UInt32(kAudioStreamTerminalTypeHeadphones) else { return nil }
+    // Drivers may reset channel maps when the engine starts. Never unmute
+    // into a different output pair or pass through an unintended input.
+    func verifyRunningRoute(on graph: AVAudioEngine) throws {
+        try checkDevices(on: graph)
+        if let inputMap { try verify(inputMap, on: graph.inputNode, bus: 1) }
+        if let outputMap { try verify(outputMap, on: graph.outputNode, bus: 0) }
+    }
+
+    private func checkDevices(on graph: AVAudioEngine) throws {
+        guard graph.inputNode.auAudioUnit.deviceID == input.id,
+              graph.outputNode.auAudioUnit.deviceID == output.id else {
+            throw MacAudioError(message: "Cannot use this device pair. Try one interface or an aggregate device.")
         }
-        self.input = input
-        self.output = output
-        self.source = source
+        let actual = try refreshed()
+        guard actual.input.inputs == input.inputs, actual.output.outputs == output.outputs,
+              actual.input.rate == input.rate, actual.output.rate == output.rate,
+              actual.input.frames == input.frames, actual.output.frames == output.frames else {
+            throw MacAudioError(message: "Audio format changed. Check Audio Settings before restarting.")
+        }
+    }
+
+    func connectOutput(on graph: AVAudioEngine) throws {
+        let hardware = graph.outputNode.outputFormat(forBus: 0)
+        guard graph.inputNode.outputFormat(forBus: 0).channelCount == input.inputs,
+              hardware.channelCount == output.outputs, hardware.sampleRate > 0,
+              let playback = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate,
+                                           channels: min(2, hardware.channelCount)) else {
+            throw MacAudioError(message: "Device channel layout changed. Check Audio Settings.")
+        }
+        graph.connect(graph.mainMixerNode, to: graph.outputNode, format: playback)
+        // AUHAL maps the destination side of element 1 (capture) and 0 (playback).
+        if let inputMap { try map(inputMap, on: graph.inputNode, bus: 1) }
+        if let outputMap { try map(outputMap, on: graph.outputNode, bus: 0) }
+    }
+
+    private func map(_ channels: [Int32], on node: AVAudioIONode, bus: AudioUnitElement) throws {
+        guard let unit = node.audioUnit, channels.withUnsafeBytes({ bytes in
+            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_ChannelMap, kAudioUnitScope_Output,
+                                 bus, bytes.baseAddress!, UInt32(bytes.count))
+        }) == noErr else {
+            throw MacAudioError(message: "Could not route these channels. Check Audio Settings.")
+        }
+    }
+
+    private func verify(_ expected: [Int32], on node: AVAudioIONode, bus: AudioUnitElement) throws {
+        var channels = Array(repeating: Int32(-1), count: expected.count)
+        var size = UInt32(channels.count * MemoryLayout<Int32>.stride)
+        guard let unit = node.audioUnit, channels.withUnsafeMutableBytes({ bytes in
+            AudioUnitGetProperty(unit, kAudioOutputUnitProperty_ChannelMap, kAudioUnitScope_Output,
+                                 bus, bytes.baseAddress!, &size)
+        }) == noErr, size == expected.count * MemoryLayout<Int32>.stride, channels == expected else {
+            throw MacAudioError(message: "The device did not keep the selected channels. Check Audio Settings.")
+        }
     }
 
     // Subscribe only while the user is monitoring. The default device can
@@ -69,9 +98,17 @@ struct MacAudio: Equatable {
                 _ = AudioObjectRemovePropertyListenerBlock(device, &address, .main, changed)
             })
         }
-        try listen(Self.system, kAudioHardwarePropertyDefaultInputDevice)
-        try listen(Self.system, kAudioHardwarePropertyDefaultOutputDevice)
-        if source != nil { try listen(output, kAudioDevicePropertyDataSource, Self.outputScope) }
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        if settings.inputUID.isEmpty { try listen(system, kAudioHardwarePropertyDefaultInputDevice) }
+        if settings.outputUID.isEmpty { try listen(system, kAudioHardwarePropertyDefaultOutputDevice) }
+        for id in Set([input.id, output.id]) {
+            try listen(id, kAudioDevicePropertyDeviceIsAlive)
+            try listen(id, kAudioDevicePropertyNominalSampleRate)
+            try listen(id, kAudioDevicePropertyBufferFrameSize)
+        }
+        if output.source != nil {
+            try listen(output.id, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)
+        }
         return AnyCancellable { observers.forEach { $0.cancel() } }
     }
 }

@@ -207,10 +207,22 @@ void checkPlugin (const Module::PathChar* path, [[maybe_unused]] EditorTestWindo
                     require (view->getSize (&size) == kResultOk && size.getWidth() == width && size.getHeight() == height
                              && editor->fitsParent (width, height), "VST3 size disagrees with the host frame");
                 };
+                auto clickTab = [&] (int x) {
+                    XTestFakeMotionEvent (editor->display, -1, 24 + x, 24 + 29, 0);
+                    XTestFakeButtonEvent (editor->display, 1, True, 0);
+                    XTestFakeButtonEvent (editor->display, 1, False, 10);
+                    XSync (editor->display, False);
+                    loop->timer->onTimer();
+                };
                 if (restore)
                 {
                     checkSize (1100, 750);
                     require (!frame->requests, "VST3 requested a resize on first display");
+                    clickTab (1021); // Advanced
+                    checkSize (1100, 860);
+                    clickTab (940); // Basic keeps the height restored by the host.
+                    checkSize (1100, 750);
+                    require (frame->requests == 2, "Expected one VST3 resize per tab change");
                 }
                 if (frame->deny)
                 {
@@ -218,11 +230,7 @@ void checkPlugin (const Module::PathChar* path, [[maybe_unused]] EditorTestWindo
                     require (scaler->setContentScaleFactor (1.25f) == kResultFalse && frame->requests == 1,
                              "VST3 accepted scaling denied by the host");
                     checkSize (960, 552);
-                    XTestFakeMotionEvent (editor->display, -1, 24 + 881, 24 + 29, 0); // Advanced
-                    XTestFakeButtonEvent (editor->display, 1, True, 0);
-                    XTestFakeButtonEvent (editor->display, 1, False, 10);
-                    XSync (editor->display, False);
-                    loop->timer->onTimer();
+                    clickTab (881); // Advanced
                     require (frame->requests == 2, "VST3 Advanced did not request a resize");
                     checkSize (960, 552);
                     frame->deny = false;

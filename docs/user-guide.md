@@ -8,7 +8,17 @@ Click the lotus icon or **Soft Lotus** at the upper left of either view to open 
 
 ## macOS
 
-For AUv3, [install the app](INSTALL.md#macos) and insert **Soft Lotus Reverb** in a compatible host. For standalone use, connect headphones or an audio interface, turn down the volume and choose the default input and output in macOS Sound settings. Open **Soft Lotus**, choose **Mono** or **Stereo**, then click **Monitor** and allow microphone access. Monitoring starts off and requires headphones or an external output. After sleep or a device change, check the output and restart monitoring.
+For AUv3, [install the app](INSTALL.md#macos) and insert **Soft Lotus Reverb** in a compatible host.
+
+### Standalone monitoring
+
+Connect headphones or an external audio output and turn the volume down. Monitoring starts off. Soft Lotus blocks the Mac's built-in speakers to prevent feedback. If you're monitoring, click **Stop** before changing settings. Open **Audio Settings** with the gear beside **Monitor** or press **Command-comma**.
+
+- Input and output both start at **System Default**. You can choose each device separately without changing the Mac's defaults.
+- Select **Mono** and the channel your guitar uses, or **Stereo** and an input pair. Choose the output pair that feeds your headphones or interface.
+- Sample rate and buffer size follow the hardware by default. If you choose a rate or buffer size in frames, clicking **Monitor** requests the change on the device. This may affect other apps. Soft Lotus estimates round-trip latency from the input and output buffers. Actual latency can differ.
+
+Soft Lotus saves these settings separately from presets. Click **Monitor** and allow microphone access when prompted. If a selected device is missing or the output becomes unsafe, Soft Lotus won't switch to another device. Reconnect the device or choose a replacement in **Audio Settings**. After sleep or a device change, check the output before restarting monitoring.
 
 ## iPad
 
@@ -57,7 +67,9 @@ Tone moves in ten steps. Tone, Decay and Shimmer are dimmed when Reverb is off.
 
 Click DELAY in the signal flow to enable Echo on Velvet Haze. Chain PreDelay and Output Mix stay available regardless of stage switches.
 
-Basic and Advanced share the window width and remember their heights separately. Closing and reopening the editor on the same plug-in instance keeps the selected view. On Linux, if the DAW declines a larger window, Advanced fits the controls into the available space.
+The macOS standalone window grows taller when you switch to **Advanced** and shrinks back for **Basic**. In VST® 3, CLAP and macOS AUv3, Soft Lotus requests the new height and your DAW decides the final window size. If space is limited, scroll in macOS AUv3 to reach the lower controls. In VST 3 and CLAP, Advanced fits the controls into the available space.
+
+VST 3 and CLAP share the width between views and remember each view's height separately. Reopening the editor on the same plug-in instance keeps the selected view.
 
 An asterisk beside the preset name (for example, `Soft Lotus *`) means the current settings differ from that preset. Select the same preset again from **Factory** or **User** to reload its library settings, including bypassed stages. The asterisk also clears if you manually restore every value.
 
@@ -69,7 +81,7 @@ A and B each remember one edited sound. If you edit a second sound before clicki
 
 ### Save your own presets
 
-Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST® 3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As...** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
+Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST 3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As...** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
 
 In the macOS AUv3 and standalone editors, **Save As...** opens **Choose a User Preset Folder** if you haven't [selected a folder](#user-preset-locations). Click **Choose Folder** to continue straight to the name field. **Cancel** stops the save and leaves the folder unset, so **Save As...** asks again next time. With a folder selected, **Save As...** skips the picker.
 
