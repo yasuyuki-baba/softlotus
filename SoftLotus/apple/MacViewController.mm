@@ -49,7 +49,7 @@ static SoftLotusViewport* viewportForCanvas (NSView* canvas)
     panel.title = @"Choose a User Preset Folder";
     panel.prompt = @"Choose Folder";
     panel.message = [NSString stringWithFormat:
-        @"Select the recommended User folder to share presets with VST3 and CLAP.\n~/%@\n"
+        @"Choose a User folder to enable user presets. To share with VST3 and CLAP, select\n~/%@\n"
          "If the folder is missing, open VST3 or CLAP once to create it.", desktopFolder];
     suggestDesktopFolder (panel);
     self.presetSheet = panel;

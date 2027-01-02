@@ -69,6 +69,8 @@ A and B each remember one edited sound. If you edit a second sound before clicki
 
 ### Save your own presets
 
+In the macOS AUv3 and standalone editors, [choose a user preset folder](#user-preset-locations) before saving or loading user presets.
+
 Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST® 3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
 
 Names can use up to 48 UTF-8 bytes. Most Japanese characters use three bytes each. To change a name, use **Rename** so the filename and the name inside the XML stay in sync. Copy and paste from another application if your host does not support your input method.
@@ -83,15 +85,15 @@ If Soft Lotus cannot load a file, choose **File issues** in the preset menu to s
 
 Each saved sound is one XML file. On desktop, you can copy its `.xml` file between the folders below. Keep the filename unchanged.
 
-On macOS, the first AUv3 or standalone editor you open takes you straight to **Choose a User Preset Folder**. The picker suggests the VST 3 and CLAP **User** folder when available. Click **Choose Folder** to share those presets or **Cancel** to keep the default AUv3 and standalone folder. Either choice applies to both, so the picker won't open again automatically.
+On macOS, **Choose a User Preset Folder** opens automatically once, in whichever editor you open first (AUv3 or standalone). The picker suggests the VST 3 and CLAP **User** folder when available. Click **Choose Folder** to share those presets. **Cancel** leaves **User** disabled in both editors. The effect, **Factory** presets and sounds saved in DAW projects still work.
 
-To set up sharing later, open VST 3 or CLAP once to create the recommended folder. In AUv3 or the standalone app, click the preset name and select **Choose User Preset Folder...**. If the picker opens elsewhere, press **Shift-Command-G**, enter the macOS VST 3 and CLAP path below and confirm the **User** folder.
+To enable **User** later or change folders, click the preset name and select **Choose User Preset Folder...**. Choose an existing `User` folder or a `Presets` folder that contains one. Press **Shift-Command-G** in the picker to enter a path below. If the VST 3 and CLAP folder is missing, open either format once to create it.
 
-Soft Lotus remembers your choice. **Use Default User Folder** switches back. Switching folders leaves existing files in place and keeps Factory presets separate.
+Both editors remember the same folder. Cancelling a later selection keeps it. **Forget User Preset Folder** clears the choice and disables **User** again. Soft Lotus leaves your files in place and never switches to the local folder automatically.
 
-| Platform | Default user preset folder |
+| Platform | User preset folder |
 |---|---|
-| macOS AUv3 and standalone | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets/User` |
+| macOS AUv3 and standalone (optional local folder) | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets/User` |
 | macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets/User` |
 | Windows | `%LOCALAPPDATA%\Soft Lotus\Presets\User` |
 | Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets/User` or `~/.config/Soft Lotus/Presets/User` |

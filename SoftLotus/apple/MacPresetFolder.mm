@@ -48,13 +48,12 @@ UserFolder macUserFolder (const fs::path& root)
     @autoreleasepool
     {
         const UserFolderBookmark setting (root);
-        const auto bytes = setting.read();
-        if (bytes.empty()) return { root / "User", {} };
-
-        auto access = std::make_shared<MacPresetAccess> (bytes);
-        const auto directory = access->directory();
-        if (access->stale) setting.save (bookmark (access->url), bytes);
-        return { directory, std::move (access) };
+        return setting.open ([&] (const std::string& bytes) -> UserFolder {
+            auto access = std::make_shared<MacPresetAccess> (bytes);
+            const auto directory = access->directory();
+            if (access->stale) setting.save (bookmark (access->url), bytes);
+            return { directory, std::move (access) };
+        });
     }
 }
 
@@ -63,18 +62,17 @@ void chooseUserFolder (const fs::path& root, const fs::path& selected)
     @autoreleasepool
     {
         const auto path = selectedUserDirectory (selected);
+        const UserFolderBookmark setting (root);
+        if (setting.selectLocal (path)) return;
         NSURL* url = [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:YES relativeToURL:nil];
         const auto bytes = bookmark (url);
         // Check the resolved grant before replacing a working choice.
         const MacPresetAccess access (bytes);
-        const auto directory = access.directory();
-        const fs::directory_iterator readable (directory);
-        const LibraryWriteLock writable (directory);
-        UserFolderBookmark (root).save (bytes);
+        setting.saveVerified (access.directory(), bytes);
     }
 }
 
-void resetUserFolder (const fs::path& root)
+void forgetUserFolder (const fs::path& root)
 {
     UserFolderBookmark (root).reset();
 }

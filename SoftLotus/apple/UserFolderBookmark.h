@@ -1,11 +1,11 @@
 #pragma once
 
-#include "../PresetFiles.h"
+#include "../UserPresetFolder.h"
 
 namespace softlotus::presets
 {
 inline constexpr auto reselectUserFolder =
-    "Cannot access the user presets. Choose the User folder again or use the default folder.";
+    "Cannot access the user presets. Choose the User folder again from the preset menu.";
 
 inline fs::path userDirectory (fs::path path)
 {
@@ -24,12 +24,38 @@ inline fs::path selectedUserDirectory (fs::path path)
     return userDirectory (path);
 }
 
-// Store the opaque grant beside the sandbox's Factory and User folders.
-// Only an absent bookmark means the user wants local storage.
+// Store the folder choice beside the sandbox's Factory and User folders.
 class UserFolderBookmark
 {
 public:
     explicit UserFolderBookmark (const fs::path& root) : file (root / "UserFolder.bookmark") {}
+
+    // An empty selection disables the library even if the sandbox contains XML.
+    // An explicitly selected local folder needs no security-scoped access.
+    template<class Resolve> UserFolder open (Resolve resolve) const
+    {
+        const auto bytes = read();
+        if (bytes.empty()) return {};
+        if (bytes == localChoice) return { userDirectory (file.parent_path() / "User") };
+        return resolve (bytes);
+    }
+
+    bool selectLocal (const fs::path& directory) const
+    {
+        const auto local = file.parent_path() / "User";
+        std::error_code error;
+        if (!fs::equivalent (directory, local, error)) return false;
+        saveVerified (userDirectory (local), localChoice);
+        return true;
+    }
+
+    // A failed switch must leave the current choice intact.
+    void saveVerified (const fs::path& directory, std::string_view bytes) const
+    {
+        const fs::directory_iterator readable (directory);
+        const LibraryWriteLock writable (directory);
+        save (bytes);
+    }
 
     // Claim the first picker before showing it so cancellation and editor
     // closure count across the standalone app and all AU hosts.
@@ -73,6 +99,7 @@ public:
     }
 
 private:
+    static constexpr std::string_view localChoice = "SoftLotus.LocalUserFolder";
     static constexpr size_t limit = 1024 * 1024;
     fs::path file;
 };

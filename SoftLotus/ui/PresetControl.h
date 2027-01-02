@@ -123,10 +123,10 @@ public:
 #ifdef SOFTLOTUS_MAC_PRESET_FOLDER
             else if (action == chooseFolder)
                 softlotus::presets::promptForUserFolder (GetUI()->GetWindow());
-            else if (action == defaultFolder)
-                softlotus::presets::resetUserFolder (softlotus::presets::root());
+            else if (action == forgetFolder)
+                softlotus::presets::forgetUserFolder (softlotus::presets::root());
 #endif
-            else if (p.sessionSnapshot().selection() != menuTarget)
+            else if (menuDirectory.empty() || p.sessionSnapshot().selection() != menuTarget)
                 return;
             else if (action == saveAs || (action == renamePreset && menuTarget.user))
             {
@@ -192,7 +192,7 @@ private:
     {
         saveAs, save, renamePreset, removePreset,
 #ifdef SOFTLOTUS_MAC_PRESET_FOLDER
-        chooseFolder, defaultFolder,
+        chooseFolder, forgetFolder,
 #endif
         firstFactory, firstUser = firstFactory + softlotus::factoryPresets.size()
     };
@@ -239,17 +239,16 @@ private:
         users.clear();
         issues = p.factoryIssues;
         menuDirectory.clear();
-#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
-        bool canReset = true;
-#endif
+        bool needsFolder = false;
         try
         {
             const auto folder = softlotus::presets::userFolder();
-#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
-            canReset = static_cast<bool> (folder.access);
-#endif
-            users = softlotus::presets::Library (folder.directory).list (&issues);
-            menuDirectory = folder.directory;
+            needsFolder = !folder.selected();
+            if (!needsFolder)
+            {
+                users = softlotus::presets::Library (folder.directory).list (&issues);
+                menuDirectory = folder.directory;
+            }
         }
         catch (const std::exception& e)
         {
@@ -260,12 +259,17 @@ private:
         for (int i = 0; i < p.NPresets(); ++i)
             factory->AddItem (new Menu::Item (p.GetPresetName (i), 0, firstFactory + i))
                 ->SetChecked (!menuTarget.user && menuTarget.slot == i);
-        auto* personal = new Menu();
-        menu.AddItem ("User", personal);
-        if (users.empty())
-            personal->AddItem (menuDirectory.empty() ? "User folder unavailable" : "No user presets", -1, Menu::Item::kDisabled);
-        for (int i = 0; i < static_cast<int> (users.size()); ++i)
-            personal->AddItem (new Menu::Item (users[i].name.data(), 0, firstUser + i))->SetChecked (users[i] == menuTarget.user);
+        if (needsFolder)
+            menu.AddItem ("User (no folder selected)", -1, Menu::Item::kDisabled);
+        else
+        {
+            auto* personal = new Menu();
+            menu.AddItem ("User", personal);
+            if (users.empty())
+                personal->AddItem (menuDirectory.empty() ? "User folder unavailable" : "No user presets", -1, Menu::Item::kDisabled);
+            for (int i = 0; i < static_cast<int> (users.size()); ++i)
+                personal->AddItem (new Menu::Item (users[i].name.data(), 0, firstUser + i))->SetChecked (users[i] == menuTarget.user);
+        }
         const bool stored = std::find (users.begin(), users.end(), menuTarget.user) != users.end();
         menu.AddSeparator();
         menu.AddItem (new Menu::Item ("Save As...", 0, saveAs))->SetEnabled (!menuDirectory.empty());
@@ -275,7 +279,7 @@ private:
 #ifdef SOFTLOTUS_MAC_PRESET_FOLDER
         menu.AddSeparator();
         menu.AddItem (new Menu::Item ("Choose User Preset Folder...", 0, chooseFolder));
-        menu.AddItem (new Menu::Item ("Use Default User Folder", 0, defaultFolder))->SetEnabled (canReset);
+        menu.AddItem (new Menu::Item ("Forget User Preset Folder", 0, forgetFolder))->SetEnabled (!needsFolder);
 #endif
         if (!issues.empty())
         {
