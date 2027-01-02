@@ -22,6 +22,31 @@ template<class Action> void rejected (Action action, std::string_view diagnostic
     throw std::runtime_error ("Invalid preset operation succeeded");
 }
 
+void testSharingOffer (const std::filesystem::path& root)
+{
+    using namespace softlotus::presets;
+    loadFactory (root);
+    const UserFolderBookmark first (root), second (root);
+    require (first.read().empty() && first.claimSharingOffer(), "First editor missed the sharing offer");
+    require (!second.claimSharingOffer() && second.read().empty(), "Dismissal changed the folder or repeated the offer");
+    first.save ("selected");
+    second.reset();
+    require (!UserFolderBookmark (root).claimSharingOffer(), "Restoring the default repeated the offer");
+
+    const auto configured = root / "Configured";
+    loadFactory (configured);
+    const UserFolderBookmark existing (configured);
+    existing.save ("existing");
+    require (!existing.claimSharingOffer() && existing.read() == "existing", "Already shared folder was prompted again");
+    existing.reset();
+    require (!existing.claimSharingOffer(), "Reset re-enabled the prompt for an existing user");
+
+    const auto unavailable = root / "Unavailable";
+    loadFactory (unavailable);
+    writeFile (unavailable / "UserFolder.bookmark", "", false);
+    require (!UserFolderBookmark (unavailable).claimSharingOffer(), "Damaged bookmark mistaken for a first launch");
+}
+
 void testSharedUserFolder (const std::filesystem::path& root)
 {
     using namespace softlotus;
@@ -223,6 +248,7 @@ int main()
         presets::writeFile (first, editedRelease, true);
         presets::loadFactory (root);
         require (presets::readXML (first) == editedRelease, "Version update overwrote a local edit");
+        testSharingOffer (root / "Offer");
         testSharedUserFolder (root / "Sharing");
         testRejectedVersions (root);
         std::string xml (factoryXML.front());

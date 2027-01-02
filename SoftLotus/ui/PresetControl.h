@@ -122,7 +122,7 @@ public:
                 p.recallFactoryFromUI (action - firstFactory);
 #ifdef SOFTLOTUS_MAC_PRESET_FOLDER
             else if (action == chooseFolder)
-                chooseUserFolder();
+                softlotus::presets::promptForUserFolder (GetUI()->GetWindow());
             else if (action == defaultFolder)
                 softlotus::presets::resetUserFolder (softlotus::presets::root());
 #endif
@@ -230,24 +230,6 @@ private:
             alert ("Soft Lotus presets", e.what());
         }
     }
-
-#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
-    // An AU host may close the editor while the sheet is still open.
-    std::shared_ptr<int> lifetime = std::make_shared<int>();
-
-    void chooseUserFolder()
-    {
-        WDL_String path;
-        GetUI()->PromptForDirectory (path, [this, alive = std::weak_ptr (lifetime)]
-            (const WDL_String&, const WDL_String& chosen) {
-                if (alive.expired() || !chosen.GetLength()) return;
-                handle ([&] {
-                    using namespace softlotus::presets;
-                    softlotus::presets::chooseUserFolder (root(), utf8Path (chosen.Get()));
-                });
-            });
-    }
-#endif
 
     void openMenu()
     {

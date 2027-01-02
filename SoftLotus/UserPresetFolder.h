@@ -22,6 +22,7 @@ struct UserFolder
 
 #ifdef SOFTLOTUS_MAC_PRESET_FOLDER
 UserFolder macUserFolder (const fs::path& root);
+void promptForUserFolder (void* editor);
 void chooseUserFolder (const fs::path& root, const fs::path& selected);
 void resetUserFolder (const fs::path& root);
 #endif

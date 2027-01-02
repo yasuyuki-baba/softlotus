@@ -31,6 +31,19 @@ class UserFolderBookmark
 public:
     explicit UserFolderBookmark (const fs::path& root) : file (root / "UserFolder.bookmark") {}
 
+    // The app and every AU host share this sandbox. Claim the invitation
+    // before presenting it so dismissal and cancellation also count.
+    bool claimSharingOffer() const
+    {
+        const auto marker = file.parent_path() / "UserFolder.offered";
+        if (fs::exists (marker)) return false;
+        const LibraryWriteLock lock (file.parent_path());
+        if (fs::exists (marker)) return false;
+        const bool configured = fs::exists (fs::symlink_status (file));
+        writeFile (marker, "1", false);
+        return !configured;
+    }
+
     std::string read() const
     {
         const auto status = fs::symlink_status (file);
