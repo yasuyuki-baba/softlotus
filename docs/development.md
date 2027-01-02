@@ -313,6 +313,7 @@ On a physical Mac, connect headphones and a multichannel interface. Keep the vol
 2. Test separate input and output devices. On the interface, test one channel in **Mono**, then a **Stereo** input pair and a different output pair. Confirm the routing and check that macOS default devices stay unchanged. Verify that settings require **Stop** before editing and survive preset changes and relaunch.
 3. Select a supported rate and buffer size. Check the hardware values before and after **Monitor**. Verify the round-trip estimate against the input and output buffer durations. Restore the original hardware settings after testing.
 4. Check microphone permission denial and built-in speaker protection, including an aggregate output that includes built-in speakers. Select the current default output explicitly, then switch the system default and verify that monitoring stops. Unplug the headphones or disconnect the selected interface during monitoring. Verify that monitoring stops without switching devices and stays off until you reconnect or reselect a safe route and click **Monitor**.
+5. If the interface exposes only stereo to the app, select **Automatic** input and output **1 + 2**. Check that **Monitor** changes to **Stop** and stays there. Stop monitoring and select an unavailable pair. Verify that monitoring stays off and the message identifies the affected input or output.
 
 ## Render audio examples
 

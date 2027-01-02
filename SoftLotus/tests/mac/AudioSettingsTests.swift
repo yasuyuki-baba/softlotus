@@ -21,7 +21,10 @@ struct AudioSettingsTests {
 
         let automatic = try route(MacAudioSettings())
         precondition(automatic.input == headset && automatic.output == headset && automatic.problem == nil)
-        precondition(automatic.inputMap == nil && automatic.outputMap == nil)
+        let explicitFormat = try route(MacAudioSettings(sampleRate: 48000, bufferFrames: 128))
+        precondition(explicitFormat.hasRequestedFormat)
+        let native = try automatic.channelMaps(inputChannels: 1, captureChannels: 1, outputChannels: 2)
+        precondition(native.input == nil && native.output == nil)
         var changed = devices
         changed.defaultInput = capture.id
         let redirected = try MacAudioRoute(MacAudioSettings(), devices: changed)
@@ -59,7 +62,9 @@ struct AudioSettingsTests {
             precondition(missing == nil, "Disconnected device fell back to the headset")
         }
         let mono = try route(settings)
-        precondition(mono.problem == nil && mono.inputWidth == 1 && mono.inputMap == [3, 3, -1, -1])
+        let monoMaps = try mono.channelMaps(inputChannels: 4, captureChannels: 4, outputChannels: 6)
+        precondition(mono.problem == nil && mono.inputWidth == 1 && monoMaps.input == [3, 3, -1, -1])
+        precondition(monoMaps.output == [0, 1, -1, -1, -1, -1])
         precondition(mono.sampleRates == [48000] && mono.bufferSizes == [128, 256])
         let hardwareMS = 1000 * (128.0 / 44100 + 64.0 / 96000)
         precondition(abs((mono.bufferLatencyMS ?? 0) - hardwareMS) < 1e-6)
@@ -71,8 +76,45 @@ struct AudioSettingsTests {
         settings.bufferFrames = 256
         let stereo = try route(settings)
         precondition(stereo.problem == nil && stereo.inputWidth == 2)
-        precondition(stereo.inputMap == [2, 3, -1, -1] && stereo.outputMap == [-1, -1, -1, -1, 0, 1])
+        let stereoMaps = try stereo.channelMaps(inputChannels: 4, captureChannels: 4, outputChannels: 6)
+        precondition(stereoMaps.input == [2, 3, -1, -1] && stereoMaps.output == [-1, -1, -1, -1, 0, 1])
         precondition(abs((stereo.bufferLatencyMS ?? 0) - 512000.0 / 48000) < 1e-6)
+
+        // A device can advertise 4 inputs and 6 outputs while the engine opens
+        // only stereo. Automatic capture and the first output pair still work.
+        let usb = try route(MacAudioSettings(inputUID: capture.uid, outputUID: playback.uid))
+        precondition(usb.hasRequestedFormat)
+        var requested = usb.settings
+        requested.bufferFrames = 128
+        let differentBuffers = try route(requested)
+        precondition(differentBuffers.problem == nil && !differentBuffers.hasRequestedFormat)
+        requested.bufferFrames = 0
+        requested.sampleRate = 48000
+        let differentRates = try route(requested)
+        precondition(differentRates.problem == nil && !differentRates.hasRequestedFormat)
+
+        let active = try usb.channelMaps(inputChannels: 2, captureChannels: 2, outputChannels: 2)
+        precondition(active.input == nil && active.output == nil)
+        let narrow = try mono.channelMaps(inputChannels: 4, captureChannels: 2, outputChannels: 2)
+        precondition(narrow.input == [3, 3] && narrow.output == nil)
+        let single = try mono.channelMaps(inputChannels: 4, captureChannels: 1, outputChannels: 4)
+        precondition(single.input == [3] && single.output == [0, 1, -1, -1])
+        let pair = try stereo.channelMaps(inputChannels: 4, captureChannels: 2, outputChannels: 6)
+        precondition(pair.input == [2, 3] && pair.output == stereoMaps.output)
+
+        // Never silently substitute an unavailable source or destination.
+        func unavailable(_ route: MacAudioRoute, _ inputs: Int, _ capture: Int, _ outputs: Int) {
+            let maps = try? route.channelMaps(inputChannels: inputs, captureChannels: capture, outputChannels: outputs)
+            precondition(maps == nil, "Accepted an unavailable channel")
+        }
+        unavailable(mono, 2, 2, 2)
+        unavailable(stereo, 3, 2, 6)
+        unavailable(stereo, 4, 1, 6)
+        unavailable(stereo, 4, 2, 5)
+        unavailable(usb, 2, 2, 1)
+        unavailable(usb, 0, 2, 2)
+        unavailable(usb, 2, 0, 2)
+        unavailable(usb, 2, 2, 0)
 
         func reject(_ field: WritableKeyPath<MacAudioSettings, Int>, _ value: Int) throws {
             var invalid = settings

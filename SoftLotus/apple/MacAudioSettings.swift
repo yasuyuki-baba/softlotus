@@ -141,23 +141,56 @@ struct MacAudioRoute {
         return capture + playback
     }
 
-    // AUHAL maps each destination channel to a zero-based source. Keep the
-    // input node at hardware width and feed the selected signal to the mixer.
-    var inputMap: [Int32]? {
-        let first = settings.inputChannel
-        guard first > 0, first <= input.inputs - inputWidth + 1, input.inputs > inputWidth else { return nil }
-        var map = Array(repeating: Int32(-1), count: input.inputs)
-        map[0] = Int32(first - 1)
-        if input.inputs > 1 { map[1] = inputWidth == 1 ? map[0] : Int32(first) }
-        return map
+    // Drivers may negotiate a different hardware default when I/O starts.
+    // Explicit format requests still have to hold on both devices.
+    var hasRequestedFormat: Bool {
+        [input, output].allSatisfy { device in
+            (settings.sampleRate == 0 || device.rate == Double(settings.sampleRate)) &&
+            (settings.bufferFrames == 0 || device.frames == settings.bufferFrames)
+        }
     }
 
-    var outputMap: [Int32]? {
-        let first = settings.outputChannel
-        guard output.outputs > 2, first > 0, first < output.outputs else { return nil }
-        var map = Array(repeating: Int32(-1), count: output.outputs)
-        map[first - 1] = 0
-        map[first] = 1
-        return map
+    // A USB interface can advertise more channels than the engine opens.
+    // AUHAL maps each destination to a zero-based source, or -1 for silence.
+    struct ChannelMaps: Equatable {
+        var input: [Int32]?
+        var output: [Int32]?
+    }
+
+    func channelMaps(inputChannels: Int, captureChannels: Int, outputChannels: Int) throws -> ChannelMaps {
+        var maps = ChannelMaps()
+        let first = settings.inputChannel
+        guard inputChannels > 0, captureChannels > 0 else {
+            throw MacAudioError(message: "No active input channels. Check Audio Settings.")
+        }
+        if first != 0 {
+            let width = inputWidth
+            guard first > 0, first <= min(input.inputs, inputChannels) - width + 1,
+                  captureChannels >= width else {
+                throw MacAudioError(message: "Input unavailable (\(inputChannels) active, \(captureChannels) to app). " +
+                                    "Choose another input in Audio Settings.")
+            }
+            if inputChannels > width || captureChannels > width {
+                var map = Array(repeating: Int32(-1), count: captureChannels)
+                map[0] = Int32(first - 1)
+                if captureChannels > 1 { map[1] = width == 1 ? map[0] : Int32(first) }
+                maps.input = map
+            }
+        }
+
+        let pair = settings.outputChannel
+        let width = min(2, output.outputs)
+        guard width == min(2, outputChannels), pair > 0,
+              pair <= min(output.outputs, outputChannels) - width + 1 else {
+            throw MacAudioError(message: "Output unavailable (\(outputChannels) active channels). " +
+                                "Choose another output in Audio Settings.")
+        }
+        if outputChannels > 2 {
+            var map = Array(repeating: Int32(-1), count: outputChannels)
+            map[pair - 1] = 0
+            map[pair] = 1
+            maps.output = map
+        }
+        return maps
     }
 }
