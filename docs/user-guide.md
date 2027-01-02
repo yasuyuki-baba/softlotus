@@ -87,7 +87,9 @@ Each saved sound is one XML file. On desktop, you can copy its `.xml` file betwe
 
 On macOS, AUv3 and the standalone app share one folder choice. Neither editor asks for a folder when it opens. Until you choose one, **User** stays disabled. **Save As...**, the effect, **Factory** presets and sounds saved in DAW projects still work.
 
-To select or change a folder without saving, click the preset name and select **Choose User Preset Folder...**. Choose an existing `User` folder or a `Presets` folder that contains one. The picker suggests the VST 3 and CLAP folder when available. Open either format once to create it. Press **Shift-Command-G** in the picker to enter a path below.
+The picker suggests the VST 3 and CLAP folder when available. On the startup volume, `SoftLotus.pkg` creates it for the logged-in user even if you install only the app and AUv3. After a manual install or in another account, open VST 3 or CLAP once or create the folder yourself. Use **Save As...** to grant access.
+
+To select or change a folder without saving, click the preset name and select **Choose User Preset Folder...**. Choose an existing `User` folder or a `Presets` folder that contains one. Press **Shift-Command-G** in the picker to enter a path below.
 
 Cancelling a folder change keeps the current choice. **Forget User Preset Folder** clears it and disables **User** again. Soft Lotus leaves your files in place and never switches to the local folder automatically.
 

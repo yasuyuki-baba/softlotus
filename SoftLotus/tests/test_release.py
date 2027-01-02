@@ -15,7 +15,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from installation_guide import offline_guide
 from make_archive import write_archive
-from make_installer import FORMATS, check_payload_access, distribution, stage_component, windows_zip
+from make_installer import FORMATS, POSTINSTALL, check_payload_access, distribution, stage_component, windows_zip
 from verify_release import (MAC_APP, MAC_UNIT, VST_CREDIT, check_auv3_bundle, check_dependency_notices,
                             check_linux_binary, check_version, verify_archive)
 
@@ -405,6 +405,64 @@ exit "$STATUS"
                     with self.assertRaisesRegex(ValueError, "Unsafe installer permissions"):
                         check_payload_access(root, ext)
                     path.chmod(original)
+
+    def run_postinstall(self, home, uid="501", volume="/"):
+        # Replace only the macOS session lookup and privilege switch. Run the
+        # real directory creation with separate installer and user homes.
+        script = POSTINSTALL.read_text().replace("/usr/bin/stat", "console_stat").replace(
+            "/usr/bin/sudo", "as_user")
+        mocks = """
+console_stat() {
+    [ "$*" = "-f %u /dev/console" ] || return 1
+    echo "$TEST_UID"
+}
+as_user() {
+    echo "$4" > invoked
+    [ "$1 $2 $3 $4 $5" = "-n -H -u #$TEST_UID --" ] || return 1
+    shift 5
+    HOME="$TEST_HOME" "$@"
+}
+"""
+        result = subprocess.run(["/bin/sh", "-c", mocks + script, "postinstall", "app.pkg",
+                                 "/Applications", volume], cwd=self.root, text=True, capture_output=True,
+                                env={"HOME": str(self.root), "TEST_HOME": str(home), "TEST_UID": uid})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / "Library").exists())
+        return result.stderr
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX shell and permissions")
+    def test_macos_postinstall_preserves_presets(self):
+        home = self.root / "User Home"
+        home.mkdir()
+        folder = home / "Library/Application Support/Soft Lotus/Presets/User"
+        self.assertEqual(self.run_postinstall(home), "")
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(list(folder.parent.iterdir()), [folder])
+        self.assertEqual(list(folder.iterdir()), [])
+        preset = folder / "My Sound.xml"
+        preset.write_bytes(b"existing preset")
+        folder.chmod(0o750)
+        self.assertEqual(self.run_postinstall(home), "")
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o750)
+        self.assertEqual(preset.read_bytes(), b"existing preset")
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX shell and permissions")
+    def test_macos_postinstall_skips_unavailable_folders(self):
+        home = self.root / "Account"
+        home.mkdir()
+        for uid, volume in (("0", "/"), ("248", "/"), ("501", "/Volumes/Other")):
+            with self.subTest(uid=uid, volume=volume):
+                self.run_postinstall(home, uid, volume)
+                self.assertFalse((self.root / "invoked").exists())
+        self.assertIn("could not prepare", self.run_postinstall(home / "missing"))
+        self.assertEqual(list(home.iterdir()), [])
+        support = home / "Library/Application Support"
+        support.mkdir(parents=True)
+        other = self.root / "Other"
+        other.mkdir()
+        (support / "Soft Lotus").symlink_to(other, target_is_directory=True)
+        self.assertIn("could not prepare", self.run_postinstall(home))
+        self.assertEqual(list(other.iterdir()), [])
 
     def test_macos_installer_choices(self):
         xml = distribution("1.2.3")
