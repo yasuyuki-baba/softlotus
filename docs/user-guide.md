@@ -65,19 +65,19 @@ An asterisk beside the preset name (for example, `Soft Lotus *`) means the curre
 
 When you leave an edited sound using the arrows or preset menu, **↶ Undo preset change** appears beside the preset name. Click it to recover your edits, even after browsing several presets. This also works after reselecting the same preset.
 
-A and B each remember one edited sound. If you edit a second sound before clicking **↶**, click it again to return to that second edit. You can close and reopen the editor without losing this temporary backup. Loading a project clears it. Use **Save As** to keep a sound in your library.
+A and B each remember one edited sound. If you edit a second sound before clicking **↶**, click it again to return to that second edit. You can close and reopen the editor without losing this temporary backup. Loading a project clears it. Use **Save As...** to keep a sound in your library.
 
 ### Save your own presets
 
-In the macOS AUv3 and standalone editors, [choose a user preset folder](#user-preset-locations) before saving or loading user presets.
+Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST® 3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As...** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
 
-Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST® 3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
+In the macOS AUv3 and standalone editors, **Save As...** opens **Choose a User Preset Folder** if you haven't [selected a folder](#user-preset-locations). Click **Choose Folder** to continue straight to the name field. **Cancel** stops the save and leaves the folder unset, so **Save As...** asks again next time. With a folder selected, **Save As...** skips the picker.
 
 Names can use up to 48 UTF-8 bytes. Most Japanese characters use three bytes each. To change a name, use **Rename** so the filename and the name inside the XML stay in sync. Copy and paste from another application if your host does not support your input method.
 
 If the DAW recalls a different preset or A/B side while you enter a name or confirm a deletion, Soft Lotus cancels the pending change. Reopen the menu on the sound you want to edit.
 
-A session keeps your sound even if its file changes or disappears. Use **Save As** to keep a separate copy. Selecting a user preset from the menu loads the current file.
+A session keeps your sound even if its file changes or disappears. Use **Save As...** to keep a separate copy. Selecting a user preset from the menu loads the current file.
 
 If Soft Lotus cannot load a file, choose **File issues** in the preset menu to see why.
 
@@ -85,11 +85,11 @@ If Soft Lotus cannot load a file, choose **File issues** in the preset menu to s
 
 Each saved sound is one XML file. On desktop, you can copy its `.xml` file between the folders below. Keep the filename unchanged.
 
-On macOS, **Choose a User Preset Folder** opens automatically once, in whichever editor you open first (AUv3 or standalone). The picker suggests the VST 3 and CLAP **User** folder when available. Click **Choose Folder** to share those presets. **Cancel** leaves **User** disabled in both editors. The effect, **Factory** presets and sounds saved in DAW projects still work.
+On macOS, AUv3 and the standalone app share one folder choice. Neither editor asks for a folder when it opens. Until you choose one, **User** stays disabled. **Save As...**, the effect, **Factory** presets and sounds saved in DAW projects still work.
 
-To enable **User** later or change folders, click the preset name and select **Choose User Preset Folder...**. Choose an existing `User` folder or a `Presets` folder that contains one. Press **Shift-Command-G** in the picker to enter a path below. If the VST 3 and CLAP folder is missing, open either format once to create it.
+To select or change a folder without saving, click the preset name and select **Choose User Preset Folder...**. Choose an existing `User` folder or a `Presets` folder that contains one. The picker suggests the VST 3 and CLAP folder when available. Open either format once to create it. Press **Shift-Command-G** in the picker to enter a path below.
 
-Both editors remember the same folder. Cancelling a later selection keeps it. **Forget User Preset Folder** clears the choice and disables **User** again. Soft Lotus leaves your files in place and never switches to the local folder automatically.
+Cancelling a folder change keeps the current choice. **Forget User Preset Folder** clears it and disables **User** again. Soft Lotus leaves your files in place and never switches to the local folder automatically.
 
 | Platform | User preset folder |
 |---|---|

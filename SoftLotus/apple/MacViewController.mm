@@ -2,7 +2,6 @@
 #import "IPlugAUAudioUnit.h"
 #include "../SoftLotus.h"
 #include "../PresetPaths.h"
-#include "UserFolderBookmark.h"
 #include <pwd.h>
 
 namespace
@@ -23,7 +22,9 @@ void suggestDesktopFolder (NSOpenPanel* panel)
 
 @interface SoftLotusViewport : NSScrollView
 @property(nonatomic, weak) NSWindow* presetSheet;
-- (void)chooseFolder;
+@end
+
+@implementation SoftLotusViewport
 @end
 
 // A host may close the editor while a sheet or its completion is pending.
@@ -36,11 +37,11 @@ static SoftLotusViewport* viewportForCanvas (NSView* canvas)
     return (SoftLotusViewport*)viewport;
 }
 
-@implementation SoftLotusViewport
-- (void)chooseFolder
+void softlotus::presets::promptForUserFolder (void* editor, FolderChosen onChosen)
 {
-    __weak NSView* canvas = self.documentView;
-    NSWindow* window = canvas.window;
+    __weak NSView* canvas = (__bridge NSView*)editor;
+    SoftLotusViewport* owner = viewportForCanvas (canvas);
+    NSWindow* window = owner.window;
     if (!window || window.attachedSheet) return;
     NSOpenPanel* panel = [NSOpenPanel openPanel];
     panel.canChooseFiles = NO;
@@ -52,15 +53,24 @@ static SoftLotusViewport* viewportForCanvas (NSView* canvas)
         @"Choose a User folder to enable user presets. To share with VST3 and CLAP, select\n~/%@\n"
          "If the folder is missing, open VST3 or CLAP once to create it.", desktopFolder];
     suggestDesktopFolder (panel);
-    self.presetSheet = panel;
+    owner.presetSheet = panel;
     [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
         SoftLotusViewport* viewport = viewportForCanvas (canvas);
         if (response != NSModalResponseOK || !viewport) return;
         try
         {
-            using namespace softlotus::presets;
             const auto* path = panel.URL.fileSystemRepresentation;
-            if (path) chooseUserFolder (root(), path);
+            if (!path) return;
+            const auto directory = chooseUserFolder (root(), path);
+            if (!onChosen) return;
+
+            // Return keyboard focus to the original editor after the sheet closes.
+            dispatch_async (dispatch_get_main_queue(), ^{
+                NSView* view = canvas;
+                if (!viewportForCanvas (view)) return;
+                [view.window makeFirstResponder:view];
+                onChosen (directory);
+            });
         }
         catch (const std::exception& e)
         {
@@ -71,12 +81,6 @@ static SoftLotusViewport* viewportForCanvas (NSView* canvas)
             [error beginSheetModalForWindow:viewport.window completionHandler:nil];
         }
     }];
-}
-@end
-
-void softlotus::presets::promptForUserFolder (void* editor)
-{
-    [viewportForCanvas ((__bridge NSView*)editor) chooseFolder];
 }
 
 // A host owns its window size. Keep Advanced accessible when the window stays
@@ -109,23 +113,6 @@ void softlotus::presets::promptForUserFolder (void* editor)
     NSScrollView* viewport = (NSScrollView*)self.view;
     if (!viewport.documentView) viewport.documentView = [self.unit openWindow:nil];
     [self.unit hostResized:viewport.contentSize];
-}
-
-- (void)viewDidAppear
-{
-    [super viewDidAppear];
-    SoftLotusViewport* viewport = (SoftLotusViewport*)self.view;
-    NSView* canvas = viewport.documentView;
-    if (!canvas.window || canvas.window.attachedSheet) return;
-    try
-    {
-        using namespace softlotus::presets;
-        if (UserFolderBookmark (root()).claimInitialPicker()) [viewport chooseFolder];
-    }
-    catch (const std::exception&)
-    {
-        // A busy or inaccessible settings directory must not block the editor.
-    }
 }
 
 - (void)viewDidLayout

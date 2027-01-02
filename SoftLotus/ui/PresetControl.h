@@ -126,19 +126,25 @@ public:
             else if (action == forgetFolder)
                 softlotus::presets::forgetUserFolder (softlotus::presets::root());
 #endif
-            else if (menuDirectory.empty() || p.sessionSnapshot().selection() != menuTarget)
+            else if (p.sessionSnapshot().selection() != menuTarget)
+                return;
+#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
+            else if (action == saveAs && menuDirectory.empty())
+            {
+                softlotus::presets::promptForUserFolder (GetUI()->GetWindow(),
+                    [this, target = menuTarget] (const std::filesystem::path& directory) {
+                        handle ([&] {
+                            if (plugin().sessionSnapshot().selection() != target) return;
+                            softlotus::presets::userFolder().requireSameDirectory (directory);
+                            beginNameEntry ({ directory, target, UserEdit::saveAs });
+                        });
+                    });
+            }
+#endif
+            else if (menuDirectory.empty())
                 return;
             else if (action == saveAs || (action == renamePreset && menuTarget.user))
-            {
-                naming = PendingName { menuDirectory, menuTarget, action == saveAs ? UserEdit::saveAs : UserEdit::rename };
-                const char* name = action == saveAs ? "" : menuTarget.user.name.data();
-#ifdef SOFTLOTUS_IPAD
-                softlotus::ui::ipad::prompt (*GetUI(), action == saveAs ? "Save preset as" : "Rename preset",
-                    name, false, [this] (const char* input) { OnTextEntryCompletion (input, iplug::kNoValIdx); });
-#else
-                GetUI()->CreateTextEntry (*this, iplug::igraphics::IText (16.f), mRECT, name);
-#endif
-            }
+                beginNameEntry ({ menuDirectory, menuTarget, action == saveAs ? UserEdit::saveAs : UserEdit::rename });
             else if (action == save && menuTarget.user)
                 p.editUserPreset (menuDirectory, menuTarget, UserEdit::save);
             else if (action == removePreset && menuTarget.user)
@@ -231,6 +237,19 @@ private:
         }
     }
 
+    void beginNameEntry (PendingName pending)
+    {
+        naming = std::move (pending);
+        const bool saving = naming->action == UserEdit::saveAs;
+        const char* name = saving ? "" : naming->target.user.name.data();
+#ifdef SOFTLOTUS_IPAD
+        softlotus::ui::ipad::prompt (*GetUI(), saving ? "Save preset as" : "Rename preset",
+            name, false, [this] (const char* input) { OnTextEntryCompletion (input, iplug::kNoValIdx); });
+#else
+        GetUI()->CreateTextEntry (*this, iplug::igraphics::IText (16.f), mRECT, name);
+#endif
+    }
+
     void openMenu()
     {
         auto& p = plugin();
@@ -272,7 +291,7 @@ private:
         }
         const bool stored = std::find (users.begin(), users.end(), menuTarget.user) != users.end();
         menu.AddSeparator();
-        menu.AddItem (new Menu::Item ("Save As...", 0, saveAs))->SetEnabled (!menuDirectory.empty());
+        menu.AddItem (new Menu::Item ("Save As...", 0, saveAs))->SetEnabled (needsFolder || !menuDirectory.empty());
         menu.AddItem (new Menu::Item ("Save", 0, save))->SetEnabled (stored);
         menu.AddItem (new Menu::Item ("Rename...", 0, renamePreset))->SetEnabled (stored);
         menu.AddItem (new Menu::Item ("Delete...", 0, removePreset))->SetEnabled (stored);

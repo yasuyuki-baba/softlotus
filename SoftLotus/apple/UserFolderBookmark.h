@@ -57,19 +57,6 @@ public:
         save (bytes);
     }
 
-    // Claim the first picker before showing it so cancellation and editor
-    // closure count across the standalone app and all AU hosts.
-    bool claimInitialPicker() const
-    {
-        const auto marker = file.parent_path() / "UserFolder.offered";
-        if (fs::exists (marker)) return false;
-        const LibraryWriteLock lock (file.parent_path());
-        if (fs::exists (marker)) return false;
-        const bool configured = fs::exists (fs::symlink_status (file));
-        writeFile (marker, "1", false);
-        return !configured;
-    }
-
     std::string read() const
     {
         const auto status = fs::symlink_status (file);

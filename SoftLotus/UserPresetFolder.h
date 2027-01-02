@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PresetFiles.h"
+#include <functional>
 #include <memory>
 
 namespace softlotus::presets
@@ -26,8 +27,9 @@ struct UserFolder
 
 #ifdef SOFTLOTUS_MAC_PRESET_FOLDER
 UserFolder macUserFolder (const fs::path& root);
-void promptForUserFolder (void* editor);
-void chooseUserFolder (const fs::path& root, const fs::path& selected);
+using FolderChosen = std::function<void (const fs::path&)>;
+void promptForUserFolder (void* editor, FolderChosen onChosen = {});
+fs::path chooseUserFolder (const fs::path& root, const fs::path& selected);
 void forgetUserFolder (const fs::path& root);
 #endif
 }

@@ -22,32 +22,6 @@ template<class Action> void rejected (Action action, std::string_view diagnostic
     throw std::runtime_error ("Invalid preset operation succeeded");
 }
 
-void testInitialFolderPicker (const std::filesystem::path& root)
-{
-    using namespace softlotus::presets;
-    loadFactory (root);
-    const UserFolderBookmark first (root), second (root);
-    require (first.read().empty() && first.claimInitialPicker(), "First editor missed the folder picker");
-    require (!second.claimInitialPicker() && second.read().empty(), "Cancellation changed the folder or reopened the picker");
-    require (!UserFolderBookmark (root).claimInitialPicker(), "Restart reopened the picker after cancellation");
-    first.save ("selected");
-    second.reset();
-    require (!UserFolderBookmark (root).claimInitialPicker(), "Forgetting a folder reopened the picker");
-
-    const auto configured = root / "Configured";
-    loadFactory (configured);
-    const UserFolderBookmark existing (configured);
-    existing.save ("existing");
-    require (!existing.claimInitialPicker() && existing.read() == "existing", "Picker opened for an existing shared folder");
-    existing.reset();
-    require (!existing.claimInitialPicker(), "Reset re-enabled the picker for an existing user");
-
-    const auto unavailable = root / "Unavailable";
-    loadFactory (unavailable);
-    writeFile (unavailable / "UserFolder.bookmark", "", false);
-    require (!UserFolderBookmark (unavailable).claimInitialPicker(), "Damaged bookmark mistaken for a first launch");
-}
-
 void testRequiredUserFolder (const std::filesystem::path& root)
 {
     using namespace softlotus;
@@ -69,15 +43,29 @@ void testRequiredUserFolder (const std::filesystem::path& root)
         });
     };
 
-    require (setting.claimInitialPicker(), "An existing local preset skipped the first picker");
+    require (!open().selected() && setting.read().empty(), "Opening the editor selected a folder");
     const auto cancelled = open();
-    require (!cancelled.selected(), "Cancellation exposed the sandbox library");
+    require (!cancelled.selected() && Library (shared).list().empty(),
+             "Cancelling a save enabled User or created a preset");
     rejected ([&] { cancelled.requireSameDirectory ({}); }, "Choose a user preset folder");
     rejected ([&] { cancelled.requireSameDirectory (local); }, "Choose a user preset folder");
     require (!setting.selectLocal (shared) && !open().selected(), "External path bypassed folder authorization");
 
+    // The picker hands the confirmed directory to name entry. A later Save As
+    // must use the same folder without needing another selection.
     setting.saveVerified (shared, "desktop");
-    open().requireSameDirectory (shared);
+    const auto firstSave = open();
+    firstSave.requireSameDirectory (shared);
+    auto first = saved;
+    first.setName ("First");
+    Library (firstSave.directory).add (first);
+    const auto nextSave = open();
+    nextSave.requireSameDirectory (shared);
+    auto next = first;
+    next.setName ("Next");
+    Library (nextSave.directory).add (next);
+    require (Library (shared).list() == std::vector { first, next } && Library (local).list() == std::vector { saved },
+             "Save As did not use the selected User folder");
     {
         const LibraryWriteLock busy (local);
         rejected ([&] { setting.selectLocal (local); });
@@ -89,7 +77,7 @@ void testRequiredUserFolder (const std::filesystem::path& root)
     require (Library (open().directory).load (saved) == saved, "Local selection hid existing files");
 
     setting.reset();
-    require (!open().selected() && !setting.claimInitialPicker(), "Forgetting a folder enabled User or reopened the picker");
+    require (!open().selected() && Library (shared).load (next) == next, "Forgetting a folder enabled User or lost a preset");
     rejected ([&] { open().requireSameDirectory (local); }, "Choose a user preset folder");
     setting.save ("expired");
     rejected ([&] { open(); }, "Choose the User folder");
@@ -297,7 +285,6 @@ int main()
         presets::writeFile (first, editedRelease, true);
         presets::loadFactory (root);
         require (presets::readXML (first) == editedRelease, "Version update overwrote a local edit");
-        testInitialFolderPicker (root / "Offer");
         testRequiredUserFolder (root / "Required");
         testSharedUserFolder (root / "Sharing");
         testRejectedVersions (root);

@@ -57,18 +57,20 @@ UserFolder macUserFolder (const fs::path& root)
     }
 }
 
-void chooseUserFolder (const fs::path& root, const fs::path& selected)
+fs::path chooseUserFolder (const fs::path& root, const fs::path& selected)
 {
     @autoreleasepool
     {
         const auto path = selectedUserDirectory (selected);
         const UserFolderBookmark setting (root);
-        if (setting.selectLocal (path)) return;
+        if (setting.selectLocal (path)) return root / "User";
         NSURL* url = [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:YES relativeToURL:nil];
         const auto bytes = bookmark (url);
         // Check the resolved grant before replacing a working choice.
         const MacPresetAccess access (bytes);
-        setting.saveVerified (access.directory(), bytes);
+        const auto directory = access.directory();
+        setting.saveVerified (directory, bytes);
+        return directory;
     }
 }
 
