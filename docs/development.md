@@ -122,7 +122,13 @@ CI runs on pushes to `main`, pull requests against any branch and manual dispatc
 
 CI and release builds use the same [build and test action](../.github/actions/build-and-test/action.yml). Add `-DSOFTLOTUS_BUILD_AUDITION=ON` to include the command-line renderer and its integration tests locally.
 
-On macOS both workflows enable `SOFTLOTUS_ENABLE_PLUGIN_VALIDATION` and run `softlotus-validate`. Keep `IPLUG_DEPLOY_PLUGINS` off and use a clean test account without Soft Lotus installed. The target runs pluginval on VST3 and auval on the embedded AUv3. The [AUv3 launcher](../SoftLotus/scripts/validate-audio-unit.sh) verifies the app signature, registers the build in place with Launch Services and PlugInKit and removes temporary registrations on exit. The extension uses its sandbox for presets.
+On macOS both workflows enable `SOFTLOTUS_ENABLE_PLUGIN_VALIDATION` and run `softlotus-validate`. Keep `IPLUG_DEPLOY_PLUGINS` off and use a clean test account without Soft Lotus installed. The target runs pluginval on VST3 and auval on the embedded AUv3. The [AUv3 launcher](../SoftLotus/scripts/validate-audio-unit.sh) verifies the app signature, registers the build in place with Launch Services and PlugInKit and removes temporary registrations on exit. The extension keeps Factory in its sandbox.
+
+To check [user preset sharing](user-guide.md#user-preset-locations) on a signed Mac build, open VST3 once to create its User folder. With no AUv3 folder selected, scan AUv3 and open both the AUv3 and standalone editors. Verify that no picker appears, User is disabled and **Save As...** is available.
+
+In the app, select **Save As...** and click **Cancel** in **Choose a User Preset Folder**. Check that no name field opens or file appears. Retry **Save As...** and confirm the suggested VST3 and CLAP User folder with **Choose Folder**. Type a preset name without clicking the editor again. Press Return and load the saved sound in CLAP.
+
+In AUv3, cancel **Choose User Preset Folder...** and verify that **Save As...** goes straight to naming. Load the saved sound, save the project and select **Forget User Preset Folder**. Reopen the project and app. Check that User stays disabled, the files remain intact and session recall, audio and Factory still work. Test manual selection of both `User` and its `Presets` parent. For external folders the extension stores a security-scoped bookmark in its sandbox and resolves it for each menu or file operation.
 
 The iPlug2OOS layout uses a pinned Git submodule at `modules/iPlug2`. The submodule tracks the `integration2` branch of the iPlug2 fork. Each build directory stages VST3 SDK 3.8.0, CLAP 1.2.10 and the pinned CLAP helpers in its own `sdks/` folder. CMake fetches them on first configure and leaves the submodule untouched. To use an existing iPlug2 checkout with the SDKs installed, pass `-DIPLUG2_DIR=/path/to/iPlug2`.
 
@@ -164,9 +170,9 @@ At startup the plug-in refreshes the build stamp only when a local file matches 
 
 On Linux, copy `SoftLotus.vst3` to `~/.vst3/` and copy `SoftLotus.clap` together with `SoftLotus.clap.resources` to `~/.clap/`. Keep the CLAP resource directory alongside the plug-in so the editor can load both fonts. Alternatively, pass `-DIPLUG_DEPLOY_PLUGINS=ON` at configure time to deploy to the local plug-in directories.
 
-A release tag such as `v1.2.3` sets the build version to `1.2.3`. CMake generates the plug-in version header, macOS bundle metadata and Windows resource values from this number. Use three decimal components without leading zeros. The maximum is `65535.255.255` because the plug-in version uses 16, 8 and 8 bits.
+A release tag such as `v1.0.0` sets the build version to `1.0.0`. CMake generates the plug-in version header, macOS bundle metadata and Windows resource values from this number. Use three decimal components without leading zeros. The maximum is `65535.255.255` because the plug-in version uses 16, 8 and 8 bits.
 
-New build directories default to `0.0.0`. To reproduce a release locally, configure with `cmake -S . -B build/native -DSOFTLOTUS_VERSION=1.2.3` and rebuild. CMake caches the value. Pass `-DSOFTLOTUS_VERSION=0.0.0` to return to a development build.
+New build directories default to `0.0.0`. To check release metadata locally before tagging, configure with `cmake -S . -B build/native -DSOFTLOTUS_VERSION=1.0.0` and rebuild. CMake caches the value. Pass `-DSOFTLOTUS_VERSION=0.0.0` to return to a development build.
 
 The packaging script sets a 022 umask and normalizes permissions on the macOS and Linux distribution copies. Before writing a checksum, the verifier checks every entry in both platforms' tar archives. Directories and plug-in executables require mode `0755` and other files require `0644`. Windows archives skip the POSIX mode check. On macOS the installer script also checks each component root, executable and resource before packaging and after expanding the final package. On a fresh Mac, install all formats and test them from a standard user account.
 
@@ -192,7 +198,7 @@ Set up the `macos-signing` environment in this repository. Restrict deployments 
 
 From `main`, run **CD Release** with **Sign and notarize a macOS candidate from main without publishing a release** selected. Select the artifact option only if you want to download the candidate. No tag or GitHub Release is created. The signing job runs on a GitHub-hosted Mac and removes its temporary keychain after packaging. It signs VST3, CLAP, the embedded extension, the containing app, the product package and the disk image, then submits the disk image to Apple. It verifies the stapled ticket and recomputes the DMG checksum before uploading anything.
 
-A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing.
+A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing. Verify that a preset saved in the standalone app appears in the AUv3 menu. Repeat with VST3 and CLAP.
 
 All platforms also provide a manual tarball. The script stages the bundles, notices and guide in a temporary directory under `dist/`. Packaging adds the VST Compatible logo to the offline copy of the [installation guide](INSTALL.md). The tar archive and the installers use the same copy. Each tar entry has UID and GID 0 and empty user and group names. Follow the guide to verify the checksum in `dist/`.
 

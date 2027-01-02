@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PresetLibrary.h"
+#include "UserPresetFolder.h"
 #include "IPlugPaths.h"
 #include <cstdlib>
 
@@ -25,8 +26,12 @@ inline std::filesystem::path root()
 }
 #endif
 
-inline Library userLibrary()
+inline UserFolder userFolder()
 {
-    return Library (root() / "User");
+#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
+    return macUserFolder (root());
+#else
+    return { root() / "User" };
+#endif
 }
 }

@@ -1,6 +1,87 @@
 #import <CoreAudioKit/AUViewController.h>
 #import "IPlugAUAudioUnit.h"
 #include "../SoftLotus.h"
+#include "../PresetPaths.h"
+#include <pwd.h>
+
+namespace
+{
+NSString* const desktopFolder = @"Library/Application Support/Soft Lotus/Presets/User";
+
+void suggestDesktopFolder (NSOpenPanel* panel)
+{
+    // NSHomeDirectory points inside the extension sandbox. Give the system
+    // picker a starting location without attempting to open it ourselves.
+    passwd account {}, *result = nullptr;
+    char buffer[16384];
+    if (getpwuid_r (getuid(), &account, buffer, sizeof (buffer), &result) || !result || !result->pw_dir) return;
+    NSURL* home = [NSURL fileURLWithFileSystemRepresentation:result->pw_dir isDirectory:YES relativeToURL:nil];
+    panel.directoryURL = [home URLByAppendingPathComponent:desktopFolder isDirectory:YES];
+}
+}
+
+@interface SoftLotusViewport : NSScrollView
+@property(nonatomic, weak) NSWindow* presetSheet;
+@end
+
+@implementation SoftLotusViewport
+@end
+
+// A host may close the editor while a sheet or its completion is pending.
+// Only deliver the result to the same, still attached canvas.
+static SoftLotusViewport* viewportForCanvas (NSView* canvas)
+{
+    NSScrollView* viewport = canvas.enclosingScrollView;
+    if (!canvas.window || viewport.documentView != canvas || ![viewport isKindOfClass:SoftLotusViewport.class])
+        return nil;
+    return (SoftLotusViewport*)viewport;
+}
+
+void softlotus::presets::promptForUserFolder (void* editor, FolderChosen onChosen)
+{
+    __weak NSView* canvas = (__bridge NSView*)editor;
+    SoftLotusViewport* owner = viewportForCanvas (canvas);
+    NSWindow* window = owner.window;
+    if (!window || window.attachedSheet) return;
+    NSOpenPanel* panel = [NSOpenPanel openPanel];
+    panel.canChooseFiles = NO;
+    panel.canChooseDirectories = YES;
+    panel.canCreateDirectories = YES;
+    panel.title = @"Choose a User Preset Folder";
+    panel.prompt = @"Choose Folder";
+    panel.message = [NSString stringWithFormat:
+        @"Choose a User folder to enable user presets. To share with VST3 and CLAP, select\n~/%@\n"
+         "If the folder is missing, open VST3 or CLAP once to create it.", desktopFolder];
+    suggestDesktopFolder (panel);
+    owner.presetSheet = panel;
+    [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
+        SoftLotusViewport* viewport = viewportForCanvas (canvas);
+        if (response != NSModalResponseOK || !viewport) return;
+        try
+        {
+            const auto* path = panel.URL.fileSystemRepresentation;
+            if (!path) return;
+            const auto directory = chooseUserFolder (root(), path);
+            if (!onChosen) return;
+
+            // Return keyboard focus to the original editor after the sheet closes.
+            dispatch_async (dispatch_get_main_queue(), ^{
+                NSView* view = canvas;
+                if (!viewportForCanvas (view)) return;
+                [view.window makeFirstResponder:view];
+                onChosen (directory);
+            });
+        }
+        catch (const std::exception& e)
+        {
+            NSAlert* error = [[NSAlert alloc] init];
+            error.messageText = @"Soft Lotus presets";
+            error.informativeText = [NSString stringWithUTF8String:softlotus::presets::issueReason (e).c_str()];
+            viewport.presetSheet = error.window;
+            [error beginSheetModalForWindow:viewport.window completionHandler:nil];
+        }
+    }];
+}
 
 // A host owns its window size. Keep Advanced accessible when the window stays
 // at the Basic height, including when a DAW embeds the editor in a small strip.
@@ -17,7 +98,7 @@
 
 - (void)loadView
 {
-    NSScrollView* viewport = [[NSScrollView alloc] initWithFrame:NSMakeRect (0, 0, PLUG_WIDTH, PLUG_HEIGHT)];
+    NSScrollView* viewport = [[SoftLotusViewport alloc] initWithFrame:NSMakeRect (0, 0, PLUG_WIDTH, PLUG_HEIGHT)];
     viewport.backgroundColor = [NSColor colorWithRed:28./255 green:32./255 blue:38./255 alpha:1];
     viewport.hasVerticalScroller = YES;
     viewport.hasHorizontalScroller = YES;
@@ -43,7 +124,9 @@
 
 - (void)viewDidDisappear
 {
-    NSScrollView* viewport = (NSScrollView*)self.view;
+    SoftLotusViewport* viewport = (SoftLotusViewport*)self.view;
+    NSWindow* sheet = viewport.presetSheet;
+    [sheet.sheetParent endSheet:sheet returnCode:NSModalResponseCancel];
     // The canvas calls the delegate back when removed. Enter its close guard first.
     [self.unit closeWindow];
     viewport.documentView = nil;

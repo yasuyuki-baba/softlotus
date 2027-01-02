@@ -1,4 +1,6 @@
 #include "../PresetLibrary.h"
+#include "../UserPresetFolder.h"
+#include "../apple/UserFolderBookmark.h"
 #include "SoftLotusVersion.h"
 #include <iostream>
 
@@ -18,6 +20,128 @@ template<class Action> void rejected (Action action, std::string_view diagnostic
         return;
     }
     throw std::runtime_error ("Invalid preset operation succeeded");
+}
+
+void testRequiredUserFolder (const std::filesystem::path& root)
+{
+    using namespace softlotus;
+    using namespace softlotus::presets;
+    const auto sandbox = root / "Sandbox" / "Presets";
+    const auto desktop = root / "Desktop" / "Presets";
+    loadFactory (sandbox);
+    loadFactory (desktop);
+    const auto local = sandbox / "User";
+    const auto shared = desktop / "User";
+    const auto saved = parseXML (factoryXML.front());
+    Library (local).add (saved);
+
+    const UserFolderBookmark setting (sandbox);
+    const auto open = [&] {
+        return UserFolderBookmark (sandbox).open ([&] (const std::string& bytes) -> UserFolder {
+            if (bytes != "desktop") throw std::runtime_error (reselectUserFolder);
+            return { shared };
+        });
+    };
+
+    require (!open().selected() && setting.read().empty(), "Opening the editor selected a folder");
+    const auto cancelled = open();
+    require (!cancelled.selected() && Library (shared).list().empty(),
+             "Cancelling a save enabled User or created a preset");
+    rejected ([&] { cancelled.requireSameDirectory ({}); }, "Choose a user preset folder");
+    rejected ([&] { cancelled.requireSameDirectory (local); }, "Choose a user preset folder");
+    require (!setting.selectLocal (shared) && !open().selected(), "External path bypassed folder authorization");
+
+    // The picker hands the confirmed directory to name entry. A later Save As
+    // must use the same folder without needing another selection.
+    setting.saveVerified (shared, "desktop");
+    const auto firstSave = open();
+    firstSave.requireSameDirectory (shared);
+    auto first = saved;
+    first.setName ("First");
+    Library (firstSave.directory).add (first);
+    const auto nextSave = open();
+    nextSave.requireSameDirectory (shared);
+    auto next = first;
+    next.setName ("Next");
+    Library (nextSave.directory).add (next);
+    require (Library (shared).list() == std::vector { first, next } && Library (local).list() == std::vector { saved },
+             "Save As did not use the selected User folder");
+    {
+        const LibraryWriteLock busy (local);
+        rejected ([&] { setting.selectLocal (local); });
+        open().requireSameDirectory (shared);
+    }
+    require (setting.selectLocal (local), "Explicit local selection failed");
+    open().requireSameDirectory (local);
+    rejected ([&] { open().requireSameDirectory (shared); }, "folder changed");
+    require (Library (open().directory).load (saved) == saved, "Local selection hid existing files");
+
+    setting.reset();
+    require (!open().selected() && Library (shared).load (next) == next, "Forgetting a folder enabled User or lost a preset");
+    rejected ([&] { open().requireSameDirectory (local); }, "Choose a user preset folder");
+    setting.save ("expired");
+    rejected ([&] { open(); }, "Choose the User folder");
+    require (Library (local).load (saved) == saved, "Forgetting a folder changed its files");
+}
+
+void testSharedUserFolder (const std::filesystem::path& root)
+{
+    using namespace softlotus;
+    using namespace softlotus::presets;
+    const auto local = root / "Sandbox" / "Presets";
+    const auto desktop = root / "Soft Lotus" / "Presets";
+    loadFactory (local);
+    loadFactory (desktop);
+    const auto selected = selectedUserDirectory (desktop / "User" / "");
+    require (selected == desktop / "User" && selectedUserDirectory (desktop) == selected,
+             "The picker must isolate the shared User directory");
+    require (userDirectory (selected / "") == selected, "A resolved User URL may end in a slash");
+    rejected ([&] { userDirectory (desktop); }); // A restored grant must still identify User.
+    rejected ([&] { selectedUserDirectory (desktop / "Factory"); });
+    rejected ([&] { selectedUserDirectory (root / "Missing" / "User"); });
+    rejected ([&] { selectedUserDirectory ("User"); });
+#ifndef _WIN32
+    const auto alias = root / "User";
+    fs::create_directory_symlink (desktop / "Factory", alias);
+    rejected ([&] { selectedUserDirectory (alias); });
+    fs::remove (alias);
+#endif
+
+    const Library desktopUsers (desktop / "User"), shared (selected), localUsers (local / "User");
+    auto sound = parseXML (factoryXML.front());
+    sound.setName ("Shared");
+    localUsers.add (sound);
+    desktopUsers.add (sound);
+    auto edited = sound;
+    edited.values[decay] = 5.6;
+    shared.save (sound, edited);
+    require (desktopUsers.load (sound) == edited && localUsers.load (sound) == sound,
+             "Shared edit did not stay in the selected User directory");
+    desktopUsers.erase (edited);
+    require (shared.list().empty() && localUsers.list() == std::vector { sound },
+             "Sharing copied or deleted local presets");
+    require (readXML (desktop / "Factory" / "Soft Lotus.xml") == factoryXML.front()
+             && readXML (local / "Factory" / "Soft Lotus.xml") == factoryXML.front(),
+             "User sharing changed factory programs");
+
+    const UserFolder current { selected };
+    current.requireSameDirectory (desktop / "User");
+    rejected ([&] { current.requireSameDirectory (local / "User"); }, "folder changed");
+    const UserFolderBookmark setting (local);
+    const std::string bytes ("a\0b", 3);
+    require (setting.read().empty(), "Unexpected shared folder on first use");
+    setting.save (bytes);
+    require (UserFolderBookmark (local).read() == bytes, "Lost bookmark data across instances");
+    rejected ([&] { setting.save (""); });
+    setting.save ("renewed", bytes);
+    setting.save ("stale", bytes);
+    require (setting.read() == "renewed", "Stale renewal replaced a newer selection");
+    setting.reset();
+    setting.save ("stale", "renewed");
+    require (setting.read().empty() && localUsers.load (sound) == sound, "Reset lost a preset or revived a grant");
+    writeFile (local / "UserFolder.bookmark", "", false);
+    rejected ([&] { setting.read(); }, "Choose the User folder");
+    setting.reset();
 }
 
 void testRejectedVersions (const std::filesystem::path& root)
@@ -161,6 +285,8 @@ int main()
         presets::writeFile (first, editedRelease, true);
         presets::loadFactory (root);
         require (presets::readXML (first) == editedRelease, "Version update overwrote a local edit");
+        testRequiredUserFolder (root / "Required");
+        testSharedUserFolder (root / "Sharing");
         testRejectedVersions (root);
         std::string xml (factoryXML.front());
         wdl_xml_parser parser (xml.data(), static_cast<int> (xml.size()));

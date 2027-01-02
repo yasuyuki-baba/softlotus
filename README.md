@@ -36,19 +36,21 @@ Each guitar part plays dry first, then through a factory preset at matched loudn
 
 ## Install
 
-When a build is available, download the package for your operating system and its matching checksum from [Releases](https://github.com/yasuyuki-baba/softlotus/releases). The [installation guide](docs/INSTALL.md) lists the plug-in folders and verification commands. A copy is included in each archive.
+Check [Releases](https://github.com/yasuyuki-baba/softlotus/releases) for desktop packages and their matching `.sha256` files. [Verify the download](docs/INSTALL.md#verify-a-download) before installing. Each archive includes a copy of the [installation guide](docs/INSTALL.md).
 
 | System | Installation | Formats |
 |---|---|---|
-| macOS 12 or later (Apple Silicon) | Open the DMG and run `SoftLotus.pkg` | AUv3, standalone, VST 3, CLAP |
+| [macOS](docs/INSTALL.md#macos) 12 or later (Apple Silicon) | Open the DMG and run `SoftLotus.pkg`. Select **Standalone app and AUv3** for Audio Units. | AUv3, standalone, VST 3, CLAP |
 | [Windows](docs/INSTALL.md#windows) (x64 host, OpenGL with framebuffer support) | Extract the ZIP and run `SoftLotus-Setup.exe` | VST 3, CLAP |
 | [Linux](docs/INSTALL.md#linux) (x86-64, glibc 2.38+, X11, direct GLX, OpenGL 3.2+, GLSL 1.50+) | Extract the tar.gz. Copy the entire `SoftLotus.vst3` folder to `~/.vst3/` and both `SoftLotus.clap` and `SoftLotus.clap.resources` to `~/.clap/` | VST 3, CLAP |
 
-Manual installation is available from the corresponding `.tar.gz` on all three systems. On macOS, open `SoftLotus.app` once from Applications to register the AUv3 effect. Keep the app installed, even when using the effect only in a host.
+All three systems support manual installation from the matching `.tar.gz`.
+
+**On Mac**, open `SoftLotus.app` once to register the AUv3 effect. Keep the app installed. You can quit it while using the effect in your DAW.
 
 Rescan your plug-ins and insert **Soft Lotus Reverb** on a track. For mono guitar, choose **mono to stereo** if available. The plug-in installs the factory presets on first use.
 
-For iPadOS 16 or later, the [iPad development build](docs/development.md#ipad-app-and-auv3) pairs an AUv3 effect with a standalone app for live input. Build it from source with Xcode.
+The [iPad development build](docs/development.md#ipad-app-and-auv3) is separate from the desktop downloads. Build it from source with Xcode for iPadOS 16 or later.
 
 ## Shape the sound
 

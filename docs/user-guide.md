@@ -65,35 +65,39 @@ An asterisk beside the preset name (for example, `Soft Lotus *`) means the curre
 
 When you leave an edited sound using the arrows or preset menu, **↶ Undo preset change** appears beside the preset name. Click it to recover your edits, even after browsing several presets. This also works after reselecting the same preset.
 
-A and B each remember one edited sound. If you edit a second sound before clicking **↶**, click it again to return to that second edit. You can close and reopen the editor without losing this temporary backup. Loading a project clears it. Use **Save As** to keep a sound in your library.
+A and B each remember one edited sound. If you edit a second sound before clicking **↶**, click it again to return to that second edit. You can close and reopen the editor without losing this temporary backup. Loading a project clears it. Use **Save As...** to keep a sound in your library.
 
 ### Save your own presets
 
-Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST® 3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
+Click the preset name in Basic or Advanced. **Factory** lists the six built-in programs in DAW order. Hosts that use the VST® 3 Preset parameter can also display and select those programs by name. **User** lists your saved sounds. Select **Save As...** to save the active side under a new name. Avoid reserved filenames such as `CON`, `AUX` and `LPT1`. **Save**, **Rename** and **Delete** apply only to a saved user preset. Rename keeps unsaved edits separate. Delete asks for confirmation and leaves the current sound playing.
+
+In the macOS AUv3 and standalone editors, **Save As...** opens **Choose a User Preset Folder** if you haven't [selected a folder](#user-preset-locations). Click **Choose Folder** to continue straight to the name field. **Cancel** stops the save and leaves the folder unset, so **Save As...** asks again next time. With a folder selected, **Save As...** skips the picker.
 
 Names can use up to 48 UTF-8 bytes. Most Japanese characters use three bytes each. To change a name, use **Rename** so the filename and the name inside the XML stay in sync. Copy and paste from another application if your host does not support your input method.
 
 If the DAW recalls a different preset or A/B side while you enter a name or confirm a deletion, Soft Lotus cancels the pending change. Reopen the menu on the sound you want to edit.
 
-A session keeps your sound even if its file changes or disappears. Use **Save As** to keep a separate copy. Selecting a user preset from the menu loads the current file.
+A session keeps your sound even if its file changes or disappears. Use **Save As...** to keep a separate copy. Selecting a user preset from the menu loads the current file.
 
-The plug-in creates two folders under the following per-user locations.
+If Soft Lotus cannot load a file, choose **File issues** in the preset menu to see why.
 
-| Platform | Preset directory |
+### User preset locations
+
+Each saved sound is one XML file. On desktop, you can copy its `.xml` file between the folders below. Keep the filename unchanged.
+
+On macOS, AUv3 and the standalone app share one folder choice. Neither editor asks for a folder when it opens. Until you choose one, **User** stays disabled. **Save As...**, the effect, **Factory** presets and sounds saved in DAW projects still work.
+
+To select or change a folder without saving, click the preset name and select **Choose User Preset Folder...**. Choose an existing `User` folder or a `Presets` folder that contains one. The picker suggests the VST 3 and CLAP folder when available. Open either format once to create it. Press **Shift-Command-G** in the picker to enter a path below.
+
+Cancelling a folder change keeps the current choice. **Forget User Preset Folder** clears it and disables **User** again. Soft Lotus leaves your files in place and never switches to the local folder automatically.
+
+| Platform | User preset folder |
 |---|---|
-| Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets` or `~/.config/Soft Lotus/Presets` |
-| macOS AUv3 and standalone | `Library/Application Support/Soft Lotus/Presets` inside the extension sandbox |
-| macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets` |
-| iPadOS | `Library/Application Support/Soft Lotus/Presets` inside the shared App Group |
-| Windows | `%LOCALAPPDATA%\Soft Lotus\Presets` |
-
-Each new instance installs missing **Factory** XML files and reads the existing files. A valid local edit takes effect in the next instance. A missing or unreadable sound falls back to the embedded version. Soft Lotus leaves edited files and your User library in place. To restore a distributed sound, move its XML file out of Factory and open a new instance. The plug-in writes your own sounds to **User**, one XML file per sound.
-
-If a file cannot be used, open **File issues** in the preset menu and select its name to see why. When copying a preset by hand, keep the filename identical to the XML name followed by lowercase `.xml`. The plug-in checks User files each time you open the menu. Open a new instance to recheck Factory files.
-
-Factory and User presets use preset format version 1. The separate `pluginVersion` attribute identifies the build that saved the file. Soft Lotus ignores extra fields when opening them. Saving or renaming a user preset writes only the current settings and drops those extra fields.
-
-The User folder also contains `.softlotus.lock` to coordinate changes across instances. Leave this file in place. If another instance is writing, try again when it finishes. If the preset has changed, use **Save As** to keep your edits or reload the updated preset.
+| macOS AUv3 and standalone (optional local folder) | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets/User` |
+| macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets/User` |
+| Windows | `%LOCALAPPDATA%\Soft Lotus\Presets\User` |
+| Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets/User` or `~/.config/Soft Lotus/Presets/User` |
+| iPadOS | `Library/Application Support/Soft Lotus/Presets/User` inside the shared App Group |
 
 ### Compare two sounds
 

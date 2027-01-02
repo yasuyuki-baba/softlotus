@@ -8,6 +8,7 @@
 #include "dsp/EffectChain.h"
 #include "state/Session.h"
 #include "ParameterBatch.h"
+#include <filesystem>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -153,9 +154,10 @@ private:
     void undoPresetChange();
     softlotus::FactoryPreset referencePreset (const Session& current) const;
     void recallFactoryFromUI (int slot);
-    void recallUserFromUI (const softlotus::UserPreset& preset);
+    void recallUserFromUI (const std::filesystem::path& directory, const softlotus::UserPreset& preset);
     enum class UserEdit { saveAs, save, rename, erase };
-    void editUserPreset (const Selection& target, UserEdit action, std::string_view name = {});
+    void editUserPreset (const std::filesystem::path& directory, const Selection& target, UserEdit action,
+                         std::string_view name = {});
     void notifySessionEdit();
     void switchComparisonSide (bool nextB);
     void copyComparisonSide();

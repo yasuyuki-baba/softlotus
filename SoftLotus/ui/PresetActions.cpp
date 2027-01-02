@@ -76,9 +76,11 @@ void SoftLotus::notifySessionEdit()
 #endif
 }
 
-void SoftLotus::recallUserFromUI (const softlotus::UserPreset& entry)
+void SoftLotus::recallUserFromUI (const std::filesystem::path& directory, const softlotus::UserPreset& entry)
 {
-    const auto preset = softlotus::presets::userLibrary().load (entry);
+    const auto folder = softlotus::presets::userFolder();
+    folder.requireSameDirectory (directory);
+    const auto preset = softlotus::presets::Library (directory).load (entry);
     const auto [current, active] = captureComparison();
     rememberPresetEdit (current, active);
     applySound ({ current.slot, preset.values, preset });
@@ -87,12 +89,15 @@ void SoftLotus::recallUserFromUI (const softlotus::UserPreset& entry)
 
 // A host recall can change the selected preset or A/B side while a menu,
 // text entry or confirmation is open. Never redirect an edit to that sound.
-void SoftLotus::editUserPreset (const Selection& target, UserEdit action, std::string_view name)
+void SoftLotus::editUserPreset (const std::filesystem::path& directory, const Selection& target,
+                               UserEdit action, std::string_view name)
 {
     const auto [current, active] = captureComparison();
     if (current.selection() != target) return;
     auto updated = target.user;
-    auto library = softlotus::presets::userLibrary();
+    const auto folder = softlotus::presets::userFolder();
+    folder.requireSameDirectory (directory);
+    const softlotus::presets::Library library (directory);
     switch (action)
     {
         case UserEdit::saveAs:
