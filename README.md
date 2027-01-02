@@ -46,7 +46,7 @@ Check [Releases](https://github.com/yasuyuki-baba/softlotus/releases) for deskto
 
 All three systems support manual installation from the matching `.tar.gz`.
 
-**On Mac**, the AUv3 effect lives inside `SoftLotus.app`. If you tested an AUv2 build, [back up your sounds and move the old component first](docs/INSTALL.md#if-you-tested-auv2). Open the app once to register AUv3, then leave it installed. You can quit the app while using the effect in your DAW.
+**On Mac**, open `SoftLotus.app` once to register the AUv3 effect. Keep the app installed. You can quit it while using the effect in your DAW.
 
 Rescan your plug-ins and insert **Soft Lotus Reverb** on a track. For mono guitar, choose **mono to stereo** if available. The plug-in installs the factory presets on first use.
 

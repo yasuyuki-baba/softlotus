@@ -10,8 +10,6 @@ For manual installation, extract the matching `.tar.gz` and copy each plug-in as
 
 Requires an Apple Silicon Mac running macOS 12 or later. Run your DAW in native Apple Silicon mode. Intel Macs and DAWs running under Rosetta are unsupported.
 
-If you tested a development build that installed `SoftLotus.component`, [save your sounds and move the old component](#if-you-tested-auv2) before installing.
-
 Open `soft-lotus-reverb-macOS.dmg` and run `SoftLotus.pkg`. The installer requires administrator access and offers three choices for all users.
 
 | Installer choice | Installs |
@@ -33,15 +31,6 @@ For a manual installation in Finder, choose **Go > Go to Folder** and paste the 
 For AUv3, open `SoftLotus.app` once to register the extension, then rescan Audio Units in your DAW. You can quit the app. Keep it installed because removing it also removes AUv3.
 
 If macOS cannot verify the developer during a scan, check the release source and [verify the download](#verify-a-download). For a build you trust, look for the blocked plug-in under **System Settings > Privacy & Security** (macOS 12 uses **System Preferences > Security & Privacy > General**). If macOS offers **Open Anyway** for that plug-in, approve it and rescan in your DAW. Keep Gatekeeper enabled. Stop if macOS reports malware or damage.
-
-### If you tested AUv2
-
-The AUv2 development build and AUv3 share the same Audio Unit identifier. The installer leaves `SoftLotus.component` in place. Registering both can cause a conflict. **AUv2 projects do not migrate automatically.**
-
-1. Back up your projects. While AUv2 is still installed, use **Save As** for each sound you want to keep. Save A and B separately if you use both.
-2. Quit the DAW. Move any `SoftLotus.component` from `~/Library/Audio/Plug-Ins/Components/` and `/Library/Audio/Plug-Ins/Components/` to a backup folder outside the plug-in search paths.
-3. [Install and open the Mac app](#macos). AUv2 used the VST 3 and CLAP preset folder. [Copy compatible user presets](#back-up-and-restore-presets) from there into the AUv3 library.
-4. Open a copy of your project. Insert AUv3 where needed, load the saved sounds and check automation before saving.
 
 ## Windows
 
