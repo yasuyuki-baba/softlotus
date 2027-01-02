@@ -16,7 +16,8 @@ sys.path.insert(0, str(SCRIPTS))
 from installation_guide import offline_guide
 from make_archive import write_archive
 from make_installer import FORMATS, check_payload_access, distribution, stage_component, windows_zip
-from verify_release import VST_CREDIT, check_dependency_notices, check_linux_binary, check_version, verify_archive
+from verify_release import (MAC_APP, MAC_UNIT, VST_CREDIT, check_auv3_bundle, check_dependency_notices,
+                            check_linux_binary, check_version, verify_archive)
 
 
 class ReleaseTests(unittest.TestCase):
@@ -28,24 +29,38 @@ class ReleaseTests(unittest.TestCase):
                        capture_output=True, env=env)
         return self.root / "SoftLotus/generated"
 
+    @staticmethod
+    def mac_info(resources, target):
+        # Resolve the two build settings that Xcode substitutes in the extension plist.
+        info = (resources / f"SoftLotus-{target}-Info.plist").read_bytes()
+        if target == "AUv3":
+            info = info.replace(b"$(EXECUTABLE_NAME)", b"SoftLotusUnit").replace(
+                b"$(PRODUCT_BUNDLE_IDENTIFIER)", b"io.github.yasuyuki-baba.SoftLotus.AUv3")
+        return info
+
     def test_bundle_identity(self):
         resources = self.generate("1.2.3")
-        for target, kind in (("AU", "audiounit"), ("CLAP", "clap"), ("VST3", "vst3"), ("macOS", "app")):
+        for target in ("CLAP", "VST3", "macOS", "AUv3"):
             with self.subTest(target=target):
-                info = plistlib.loads((resources / f"SoftLotus-{target}-Info.plist").read_bytes())
+                info = plistlib.loads(self.mac_info(resources, target))
                 self.assertEqual(info["CFBundleVersion"], "1.2.3")
                 self.assertEqual(info["CFBundleShortVersionString"], "1.2.3")
                 self.assertEqual(info["LSMinimumSystemVersion"], "12.0")
-                self.assertEqual(info["CFBundleIdentifier"], f"io.github.yasuyuki-baba.{kind}.SoftLotus")
-                self.assertTrue(info["CFBundleGetInfoString"].endswith("Copyright 2026 babab"))
-                if target != "macOS":
+                if target in ("macOS", "AUv3"):
+                    check_auv3_bundle(info, target == "AUv3", "1.2.3")
+                else:
+                    self.assertEqual(info["CFBundleIdentifier"], f"io.github.yasuyuki-baba.{target.lower()}.SoftLotus")
+                    self.assertTrue(info["CFBundleGetInfoString"].endswith("Copyright 2026 babab"))
                     self.assertEqual(info["CFBundleSignature"], "Slts")
-                if target == "AU":
-                    component, = info["AudioComponents"]
-                    self.assertEqual(component["manufacturer"], "BABA")
-                    self.assertEqual(component["subtype"], "Slts")
-                    self.assertEqual(component["factoryFunction"], "SoftLotus_Factory")
-                    self.assertEqual(info["NSPrincipalClass"], "SoftLotus_View")
+
+    def test_macos_entitlements(self):
+        for target in ("MacApp", "MacUnit"):
+            with self.subTest(target=target):
+                path = SCRIPTS.parent / "apple" / f"{target}.entitlements"
+                expected = {"com.apple.security.app-sandbox": True}
+                if target == "MacApp":
+                    expected["com.apple.security.device.audio-input"] = True
+                self.assertEqual(plistlib.loads(path.read_bytes()), expected)
 
     def test_versions(self):
         for value in (None, "65535.255.255"):
@@ -305,51 +320,57 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
             self.assertIn(f"softlotus-{fmt}", result.stdout)
         self.assertFalse((self.root / "dist").exists())
 
-    @unittest.skipUnless(os.name == "posix", "Requires Bash")
-    def test_existing_audio_unit_is_preserved(self):
-        installed = self.root / "Library/Audio/Plug-Ins/Components/SoftLotus.component"
-        installed.mkdir(parents=True)
-        (installed / "original").write_bytes(b"keep")
-        result = subprocess.run(["bash", SCRIPTS / "validate-audio-unit.sh", "missing", "false",
-                                 "false", "aufx", "Slts", "BABA"], capture_output=True,
-                                env={**os.environ, "HOME": str(self.root)})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(b"existing Audio Unit", result.stderr)
-        self.assertEqual((installed / "original").read_bytes(), b"keep")
-
     @unittest.skipUnless(os.name == "posix" and not Path(
         "/Library/Audio/Plug-Ins/Components/SoftLotus.component").exists(), "Requires a clean AU test location")
-    def test_temporary_audio_unit(self):
-        bundle = self.root / "SoftLotus.component"
-        bundle.mkdir()
-        (bundle / "original").write_bytes(b"test")
-        installed = self.root / "Library/Audio/Plug-Ins/Components/SoftLotus.component"
+    def test_auv3_registration(self):
+        app = (self.root / "build output" / "SoftLotus.app").resolve()
+        unit = app / "Contents/PlugIns/SoftLotusUnit.appex"
+        unit.mkdir(parents=True)
         mocks = {
-            "codesign": 'test "$1" = --verify && test -f "$3/original"',
-            "auval": 'if [ "$1" = -a ] && [ -d "$AU" ]; then echo "aufx Slts BABA"; fi\n'
-                     'test "$SOFTLOTUS_TEST_PRESET_ROOT" != "$HOME/personal" || exit 8\n'
-                     'echo "$SOFTLOTUS_TEST_PRESET_ROOT" > "$HOME/preset-root"',
-            "pluginval": 'test "$2" = "$AU" && cmp "$2/original" "$HOME/SoftLotus.component/original" || exit 9\n'
-                         'test "$SOFTLOTUS_TEST_PRESET_ROOT" = "$(cat "$HOME/preset-root")" || exit 8\n'
-                         'mkdir -p "$SOFTLOTUS_TEST_PRESET_ROOT/Factory"\n'
-                         'touch "$SOFTLOTUS_TEST_PRESET_ROOT/Factory/Soft Lotus.xml"\n'
-                         'exit "$STATUS"',
+            "codesign": 'test "$*" = "--verify --deep --strict $APP"',
+            "lsregister": 'echo "$*" >> "$HOME/changes"',
+            "pluginkit": """
+case "$1" in
+  -m) if test -s "$HOME/unit"; then
+        echo "+ io.github.yasuyuki-baba.SoftLotus.AUv3(1) $(cat "$HOME/unit")"
+      fi ;;
+  -a) echo "$2" > "$HOME/unit" ;;
+  -r) test "$2" = "$(cat "$HOME/unit")" && : > "$HOME/unit" ;;
+  *) exit 8 ;;
+esac
+""",
+            "auval": """
+if test "$1" = -a; then
+  if test -s "$HOME/unit"; then echo "aufx Slts BABA"; fi
+  exit 0
+fi
+test "$*" = "-v aufx Slts BABA" || exit 8
+echo auval >> "$HOME/ran"
+exit "$STATUS"
+""",
+            "probe": 'test "$#" = 0 || exit 8\necho probe >> "$HOME/ran"\nexit "$STATUS"',
         }
         for name, body in mocks.items():
             path = self.root / name
             path.write_text("#!/bin/sh\n" + body + "\n")
             path.chmod(0o755)
-        for status in (0, 7):
-            env = {**os.environ, "HOME": str(self.root), "PATH": f"{self.root}:{os.environ['PATH']}",
-                   "AU": str(installed), "STATUS": str(status), "SOFTLOTUS_TEST_PRESET_ROOT": str(self.root / "personal")}
-            result = subprocess.run([sys.executable, SCRIPTS.parent / "tests/run_host.py", "bash",
-                                     SCRIPTS / "validate-audio-unit.sh", bundle, "auval", "pluginval",
-                                     "aufx", "Slts", "BABA"], capture_output=True, env=env)
-            self.assertEqual(result.returncode, status, result.stderr)
-            self.assertFalse((self.root / "personal").exists())
-            self.assertFalse(Path((self.root / "preset-root").read_text().strip()).exists())
-            self.assertFalse(installed.exists())
-            self.assertEqual((bundle / "original").read_bytes(), b"test")
+        env = {**os.environ, "HOME": str(self.root), "PATH": f"{self.root}:{os.environ['PATH']}",
+               "APP": str(app), "LSREGISTER": str(self.root / "lsregister")}
+        for mode in ("auval", "probe"):
+            for existing, status in (("", 0), ("", 7), (str(unit), 0), ("/other/" + unit.name, 1)):
+                with self.subTest(mode=mode, existing=existing, status=status):
+                    (self.root / "unit").write_text(existing)
+                    (self.root / "changes").write_text("")
+                    (self.root / "ran").write_text("")
+                    result = subprocess.run(["bash", SCRIPTS / "validate-audio-unit.sh", app,
+                                             f"--{mode}", self.root / mode],
+                                            capture_output=True, env=dict(env, STATUS=str(status)), timeout=15)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual((self.root / "unit").read_text().strip(), existing)
+                    self.assertEqual((self.root / "changes").read_text().splitlines(),
+                                     [] if existing else [f"-f {app}", f"-u {app}"])
+                    self.assertEqual((self.root / "ran").read_text().strip(),
+                                     "" if existing and existing != str(unit) else mode)
 
     @unittest.skipUnless(os.name == "posix", "Requires POSIX permissions")
     def test_shared_plugin_access(self):
@@ -359,16 +380,22 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
             bundle = Path(f"SoftLotus.{ext}/Contents")
             binary = bundle / "MacOS/SoftLotus"
             signature = bundle / "_CodeSignature/CodeResources"
-            for name in (binary, signature):
+            executables = {binary}
+            if ext == "app":
+                executables.add(Path(MAC_UNIT) / "MacOS/SoftLotusUnit")
+            for name in (*executables, signature):
                 path = self.root / "payload" / name
-                path.parent.mkdir(parents=True)
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"fixture")
-            for path in (self.root / "payload").rglob("*"):
-                path.chmod(0o755 if path.is_dir() or path.name == "SoftLotus" else 0o644)
+            payload = self.root / "payload"
+            (payload / bundle.parent).chmod(0o755)
+            for path in (payload / bundle.parent).rglob("*"):
+                path.chmod(0o755 if path.is_dir() or path.relative_to(payload) in executables else 0o644)
             root = stage_component(self.root, ext)
             self.assertEqual(root.stat().st_mode & 0o777, 0o755)
-            for path, mode in ((root, 0o700), (root / bundle, 0o700), (root / signature, 0o600),
-                               (root / binary, 0o644), (root / binary, 0o777)):
+            invalid = [(root, 0o700), (root / bundle, 0o700), (root / signature, 0o600)]
+            invalid.extend((root / item, mode) for item in executables for mode in (0o644, 0o777))
+            for path, mode in invalid:
                 with self.subTest(path=path, mode=mode):
                     original = path.stat().st_mode & 0o777
                     path.chmod(mode)
@@ -381,7 +408,9 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
         self.assertEqual(xml.find("options").get("hostArchitectures"), "arm64")
         self.assertEqual(xml.find(".//os-version").get("min"), "12.0")
         self.assertEqual({line.get("choice") for line in xml.findall("choices-outline/line")},
-                         {"component", "vst3", "clap"})
+                         {"app", "vst3", "clap"})
+        self.assertEqual(FORMATS["app"], "/Applications")
+        self.assertEqual(xml.find("choice[@id='app']").get("title"), "Standalone app and AUv3")
         self.assertEqual(xml.find("choice[@id='vst3']").get("title"), "VST® 3")
         packages = {ref.get("id"): ref for ref in xml.findall("pkg-ref")}
         self.assertEqual(len(packages), 3)
@@ -542,14 +571,22 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
 
     def test_macos(self):
         resources = self.generate("1.2.3")
-        for ext, target in (("vst3", "VST3"), ("clap", "CLAP"), ("component", "AU")):
-            contents = f"SoftLotus.{ext}/Contents"
-            self.binary(f"{contents}/MacOS/SoftLotus")
-            for name, data in {**self.fonts, **self.font_licenses}.items():
+        for contents, target in (("SoftLotus.vst3/Contents", "VST3"), ("SoftLotus.clap/Contents", "CLAP"),
+                                 (MAC_APP, "macOS"), (MAC_UNIT, "AUv3")):
+            executable = "SoftLotusUnit" if target == "AUv3" else "SoftLotus"
+            self.binary(f"{contents}/MacOS/{executable}")
+            bundled = self.fonts if target in ("macOS", "AUv3") else {**self.fonts, **self.font_licenses}
+            for name, data in bundled.items():
                 self.files[f"{contents}/Resources/{name}"] = data
             self.files[f"{contents}/PkgInfo"] = b"BNDL????"
             self.files[f"{contents}/_CodeSignature/CodeResources"] = b"signature"
-            self.files[f"{contents}/Info.plist"] = (resources / f"SoftLotus-{target}-Info.plist").read_bytes()
+            self.files[f"{contents}/Info.plist"] = self.mac_info(resources, target)
+        app = f"{MAC_APP}/Resources"
+        self.files[f"{app}/PrivacyInfo.xcprivacy"] = (SCRIPTS.parent / "apple/PrivacyInfo.xcprivacy").read_bytes()
+        icon = f"{app}/SoftLotus.icns"
+        (self.output / icon).parent.mkdir()
+        (self.output / icon).write_bytes(b"icns")
+        self.files[icon] = b"icns"
         with self.assertRaisesRegex(ValueError, "MetalNanoVG"):
             self.verify("macOS")
         original = resources / "MetalNanoVG.txt"
@@ -558,15 +595,16 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
         with self.assertRaisesRegex(ValueError, "MetalNanoVG"):
             self.verify("macOS")
         self.files["licenses/MetalNanoVG.txt"] = original.read_bytes()
+        for notice in ("GPL-3.0", "SoftLotus", "iPlug2", "iPlug2-dependencies", "MetalNanoVG", "Roboto", "MPLUS1p"):
+            source = f"LICENSE-{notice}" if notice in ("Roboto", "MPLUS1p") else notice
+            self.files[f"{app}/notices/{notice}.txt"] = self.files[f"licenses/{source}.txt"]
         self.verify("macOS")
         signed_payload = self.root / "signed"
-        for ext in FORMATS:
-            contents = f"SoftLotus.{ext}/Contents"
-            for relative in ("MacOS/SoftLotus", "_CodeSignature/CodeResources"):
-                name = f"{contents}/{relative}"
+        for name, data in self.files.items():
+            if name in self.binaries or name.endswith("/_CodeSignature/CodeResources"):
                 path = signed_payload / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(b"developer-id-" + self.files[name])
+                path.write_bytes(b"developer-id-" + data)
         with self.assertRaisesRegex(ValueError, "Binary differs"):
             self.verify("macOS", signed_payload=signed_payload)
         unsigned = {}
@@ -575,7 +613,7 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
                 name = file.relative_to(signed_payload).as_posix()
                 unsigned[name], self.files[name] = self.files[name], file.read_bytes()
         self.verify("macOS", signed_payload=signed_payload)
-        signature = "SoftLotus.component/Contents/_CodeSignature/CodeResources"
+        signature = f"{MAC_UNIT}/_CodeSignature/CodeResources"
         self.files[signature] = b"incorrect signature"
         self.checksum.unlink()
         with self.assertRaisesRegex(ValueError, "CodeResources"):
@@ -583,18 +621,31 @@ add_test(NAME softlotus-vst3 COMMAND "${CMAKE_COMMAND}" -E false)
         self.assertFalse(self.checksum.exists())
         self.files.update(unsigned)
         self.assert_rejects_bad_modes("macOS")
-        font = "SoftLotus.component/Contents/Resources/Roboto-Regular.ttf"
-        del self.files[font]
-        with self.assertRaisesRegex(ValueError, "Roboto-Regular"):
-            self.verify("macOS")
-        self.files[font] = self.fonts[Path(font).name]
-        path = "SoftLotus.component/Contents/Info.plist"
+        for missing in (f"{MAC_UNIT}/Resources/Roboto-Regular.ttf", f"{MAC_UNIT}/MacOS/SoftLotusUnit",
+                        f"{MAC_APP}/MacOS/SoftLotus", f"{app}/notices/SoftLotus.txt", icon):
+            data = self.files.pop(missing)
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Missing file"):
+                self.verify("macOS")
+            self.files[missing] = data
+        with self.assertRaisesRegex(ValueError, "Unexpected release files"):
+            self.verify("macOS", extra=[("SoftLotus.component/Contents/MacOS/SoftLotus", b"legacy")])
+        for contents in (MAC_APP, MAC_UNIT):
+            path = f"{contents}/Info.plist"
+            original = self.files[path]
+            for key in ("CFBundleVersion", "LSMinimumSystemVersion", "CFBundleIdentifier", "CFBundleExecutable"):
+                info = plistlib.loads(original)
+                info[key] = "1.2.2"
+                self.files[path] = plistlib.dumps(info)
+                with self.subTest(contents=contents, key=key), self.assertRaises(ValueError):
+                    self.verify("macOS")
+            self.files[path] = original
+        path = f"{MAC_UNIT}/Info.plist"
         original = self.files[path]
-        for key in ("CFBundleVersion", "LSMinimumSystemVersion", "AudioUnit Version", "AudioComponents"):
+        for key in ("version", "type", "manufacturer", "subtype"):
             info = plistlib.loads(original)
-            info[key] = [{"version": 512}] if key == "AudioComponents" else "1.2.2"
+            info["NSExtension"]["NSExtensionAttributes"]["AudioComponents"][0][key] = 512
             self.files[path] = plistlib.dumps(info)
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "AUv3 effect"):
                 self.verify("macOS")
 
 

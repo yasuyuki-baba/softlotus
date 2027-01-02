@@ -6,6 +6,21 @@ For a mono guitar track, select **mono to stereo** in a host that offers this la
 
 Click the lotus icon or **Soft Lotus** at the upper left of either view to open **About**. It shows the build version, active plug-in format, credits and links to the product website and GitHub. Click the close button or outside the panel to return to your sound. You can also press Escape if the host passes the key to the editor.
 
+## macOS
+
+For AUv3, [install the app](INSTALL.md#macos) and insert **Soft Lotus Reverb** in a compatible host. For standalone use, connect headphones or an audio interface, turn down the volume and choose the default input and output in macOS Sound settings. Open **Soft Lotus**, choose **Mono** or **Stereo**, then click **Monitor** and allow microphone access. Monitoring starts off and requires headphones or an external output. After sleep or a device change, check the output and restart monitoring.
+
+## iPad
+
+Install the [iPad development build](development.md#ipad-app-and-auv3) to use Soft Lotus in either of two ways.
+
+- **In a host**, insert **Soft Lotus Reverb** as an AUv3 effect on an audio track. The host supplies the audio, tempo and session state. Leave the standalone app closed.
+- **In the standalone app**, connect headphones or an audio interface and turn the output level down. Select **Mono** for a guitar on either input or **Stereo** for a stereo source. Tap **Monitor** and allow microphone access when prompted. The app falls back to mono input if only one channel is available.
+
+Monitoring starts off. The app blocks monitoring through the built-in speaker to reduce the risk of feedback. Tap **Stop** before changing inputs. After a disconnection, interruption or switch to the background, check the output route and tap **Monitor** again. The app saves the current sound when it enters the background.
+
+Both modes share the preset library, Basic and Advanced controls, and A/B comparison. Tap a numeric value to type it, or double-tap a knob or slider to reset it. In a small host window, drag the panel background to scroll. Tap an address in About to copy it.
+
 ## Choose a preset
 
 Click the green preset name display to open the library. Use the **<** and **>** buttons to its right to step through the factory presets in either view.
@@ -67,7 +82,9 @@ The plug-in creates two folders under the following per-user locations.
 | Platform | Preset directory |
 |---|---|
 | Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets` or `~/.config/Soft Lotus/Presets` |
-| macOS | `~/Library/Application Support/Soft Lotus/Presets` |
+| macOS AUv3 and standalone | `Library/Application Support/Soft Lotus/Presets` inside the extension sandbox |
+| macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets` |
+| iPadOS | `Library/Application Support/Soft Lotus/Presets` inside the shared App Group |
 | Windows | `%LOCALAPPDATA%\Soft Lotus\Presets` |
 
 Each new instance installs missing **Factory** XML files and reads the existing files. A valid local edit takes effect in the next instance. A missing or unreadable sound falls back to the embedded version. Soft Lotus leaves edited files and your User library in place. To restore a distributed sound, move its XML file out of Factory and open a new instance. The plug-in writes your own sounds to **User**, one XML file per sound.

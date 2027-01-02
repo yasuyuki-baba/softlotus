@@ -22,7 +22,7 @@ function(softlotus_adapt_source target path)
   set_property(TARGET ${target} PROPERTY INTERFACE_SOURCES "${sources};${copy}")
 endfunction()
 
-# All three hosts and IGraphics call IParam::StringToValue.
+# All hosts and IGraphics call IParam::StringToValue.
 softlotus_adapt_source(iPlug2::IPlug IPlug/IPlugParameter.cpp
   "v = atof(str);" "v = softlotus::parseParameterText(str, GetLabel()).value_or(Value());")
 
@@ -46,7 +46,7 @@ include(TextEntry.cmake)
 # The pinned CLAP adapter owns a private queue shared by process and flush.
 # Compile its cpp beside the adapted header so quoted includes use the same
 # definition as the plug-in, including when an external IPLUG2_DIR is used.
-if(IPLUG2_CLAP_SUPPORTED)
+if(IPLUG2_CLAP_SUPPORTED AND NOT IOS)
   set(clap_header "${IPLUG2_DIR}/IPlug/CLAP/IPlugCLAP.h")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${clap_header}")
   file(READ "${clap_header}" adapted)
@@ -101,7 +101,7 @@ private:
   softlotus_adapt_source(iPlug2::CLAP IPlug/CLAP/IPlugCLAP.cpp softlotus_adapt_clap)
 endif()
 
-# AU bypass skips SoftLotus::ProcessBlock. Sanitize the dry signal even for
+# A bypassed output still needs a clean dry signal. Sanitize it even for
 # in-place buffers and duplicate the connected input for mono-to-stereo.
 function(softlotus_adapt_bypass variable)
   set(original [=[  else
@@ -124,94 +124,3 @@ function(softlotus_adapt_bypass variable)
   set(${variable} "#include <cmath>\n${adapted}" PARENT_SCOPE)
 endfunction()
 softlotus_adapt_source(iPlug2::IPlug IPlug/IPlugProcessor.cpp softlotus_adapt_bypass)
-
-if(APPLE)
-  if(NOT TARGET SoftLotus-au OR NOT TARGET iPlug2::AUv2)
-    message(FATAL_ERROR "Configure the SoftLotus AU target before adapting the iPlug2 AUv2 sources")
-  endif()
-  # AU hosts may query TailTime before the next idle tick. Keep notification
-  # delivery on the main thread while querying the live parameters on demand.
-  set(au_header "${IPLUG2_DIR}/IPlug/AUv2/IPlugAU.h")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${au_header}")
-  file(READ "${au_header}" adapted)
-  softlotus_replace_exact(adapted 1 "  void InformListeners(" [=[protected:
-  virtual double GetAUTailTime() const = 0;
-  virtual AUPreset GetAUPreset() const = 0;
-  virtual OSStatus SetAUCustomPreset(CFStringRef name) = 0;
-  void InformHostOfTailChange() { InformListeners(kAudioUnitProperty_TailTime, kAudioUnitScope_Global); }
-  void InformHostOfSessionChange() { InformListeners(kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global); }
-private:
-  void InformListeners(]=])
-  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/IPlugAU.h"
-    CONTENT "// Adapted by Soft Lotus from iPlug2 IPlug/AUv2/IPlugAU.h.\n@adapted@" @ONLY)
-  function(softlotus_adapt_au variable)
-    set(result "${${variable}}")
-    softlotus_replace_exact(result 1 [=[        if (GetTailIsInfinite())
-          *((Float64*) pData) = std::numeric_limits<double>::infinity();
-        else
-          *((Float64*) pData) = static_cast<double>(GetTailSize()) / GetSampleRate();]=]
-      "        *((Float64*) pData) = GetAUTailTime();")
-    # PresentPreset and ClassInfo must expose the same sound. The caller
-    # owns the name returned by GetAUPreset, including a user preset name.
-    softlotus_replace_exact(result 1 [=[        pAUPreset->presetNumber = GetCurrentPresetIdx();
-        const char* name = GetPresetName(pAUPreset->presetNumber);
-        pAUPreset->presetName = CFStringCreateWithCString(0, name, kCFStringEncodingUTF8);]=]
-      [=[        *pAUPreset = GetAUPreset();
-        if (!pAUPreset->presetName) return kAudioUnitErr_InvalidPropertyValue;]=])
-    softlotus_replace_exact(result 1 "  PutStrInDict(pDict, kAUPresetNameKey, GetPresetName(GetCurrentPresetIdx()));"
-      [=[  const auto preset = GetAUPreset();
-  if (!preset.presetName) { CFRelease(pDict); return kAudioUnitErr_InvalidPropertyValue; }
-  CFDictionarySetValue(pDict, CFSTR(kAUPresetNameKey), preset.presetName);
-  if (preset.presetNumber < 0) CFDictionarySetValue(pDict, CFSTR("SoftLotusCustomPreset"), kCFBooleanTrue);
-  CFRelease(preset.presetName);]=])
-    # OnPresetsModified and SetState notify only after a successful recall.
-    softlotus_replace_exact(result 1 "  InformListeners(propID, scope);"
-      [=[  if (propID != kAudioUnitProperty_PresentPreset && propID != kAudioUnitProperty_CurrentPreset
-      && propID != kAudioUnitProperty_ClassInfo)
-    InformListeners(propID, scope);]=])
-    softlotus_replace_exact(result 1 [=[      int presetIdx = ((AUPreset*) pData)->presetNumber;
-      RestorePreset(presetIdx);]=]
-      [=[      if (!pData) return kAudioUnitErr_InvalidPropertyValue;
-      const auto& preset = *static_cast<const AUPreset*>(pData);
-      if (preset.presetNumber < 0)
-      {
-        const auto status = SetAUCustomPreset(preset.presetName);
-        if (status != noErr) return status;
-      }
-      else if (!RestorePreset(preset.presetNumber)) return kAudioUnitErr_InvalidPropertyValue;
-      if (propID == kAudioUnitProperty_CurrentPreset) InformListeners(propID, scope);]=])
-    # A null inValue asks for the current value. The other form formats a
-    # caller-supplied value without changing the parameter.
-    softlotus_replace_exact(result 1 [=[        ENTER_PARAMS_MUTEX
-        GetParam(pSFV->inParamID)->GetDisplay(*(pSFV->inValue), false, mParamDisplayStr);]=]
-      [=[        if (pSFV->inParamID >= static_cast<AudioUnitParameterID>(NParams())) return kAudioUnitErr_InvalidParameter;
-        ENTER_PARAMS_MUTEX
-        const auto* param = GetParam(pSFV->inParamID);
-        if (pSFV->inValue) param->GetDisplay(*pSFV->inValue, false, mParamDisplayStr);
-        else param->GetDisplay(mParamDisplayStr);]=])
-    softlotus_replace_exact(result 1 "          CStrLocal cStr(pVFS->inString);"
-      [=[          if (pVFS->inParamID >= static_cast<AudioUnitParameterID>(NParams())) return kAudioUnitErr_InvalidParameter;
-          CStrLocal cStr(pVFS->inString);]=])
-    # Each block starts with a fresh ITimeInfo. Preserve the last valid tempo
-    # when the host omits its callback, returns an error or supplies invalid data.
-    softlotus_replace_exact(result 1 [=[  if (mHostCallbacks.beatAndTempoProc)
-  {
-    double currentBeat = 0.0, tempo = 0.0;
-    mHostCallbacks.beatAndTempoProc(mHostCallbacks.hostUserData, &currentBeat, &tempo);
-
-    if (tempo > 0.0)
-      timeInfo.mTempo = tempo;]=]
-      [=[  timeInfo.mTempo = GetTempo();
-  if (mHostCallbacks.beatAndTempoProc)
-  {
-    double currentBeat = 0.0, tempo = 0.0;
-    const auto status = mHostCallbacks.beatAndTempoProc(mHostCallbacks.hostUserData, &currentBeat, &tempo);
-    if (status != noErr)
-      currentBeat = 0.0;
-    else if (std::isfinite(tempo) && tempo > 0.0)
-      timeInfo.mTempo = tempo;]=])
-    set(${variable} "#include <cmath>\n${result}" PARENT_SCOPE)
-  endfunction()
-  softlotus_adapt_source(iPlug2::AUv2 IPlug/AUv2/IPlugAU.cpp softlotus_adapt_au)
-  set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/IPlugAU.cpp" PROPERTIES LANGUAGE OBJCXX)
-endif()

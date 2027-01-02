@@ -12,6 +12,9 @@
 #include "AdvancedControls.h"
 #include "ParameterControl.h"
 #include "EditorLayout.h"
+#ifdef SOFTLOTUS_IPAD
+#include "IPadEditor.h"
+#endif
 #include "RoutingMenu.h"
 #include "../visualization/DiffusionControl.h"
 #include "../visualization/SignalFlowControl.h"
@@ -112,6 +115,13 @@ class StageSwitch final : public IVToggleControl
 {
 public:
     using IVToggleControl::IVToggleControl;
+#ifdef SOFTLOTUS_IPAD
+    void OnTouchCancelled (float x, float y, const IMouseMod& mod) override
+    {
+        OnMouseUp (x, y, mod);
+        GetDelegate()->EndInformHostOfParamChangeFromUI (GetParamIdx());
+    }
+#endif
     void DrawValue (IGraphics& g, bool hover) override
     {
         if (GetValue() <= .5) return IVToggleControl::DrawValue (g, hover);
@@ -263,8 +273,15 @@ void SoftLotus::configureEditor()
         }
         graphics->SetLayoutOnResize (true);
         graphics->EnableMouseOver (true);
+#ifdef SOFTLOTUS_IPAD
+        graphics->EnableMultiTouch (true);
+        graphics->AttachGestureRecognizer (EGestureType::DoubleTap);
+#else
         graphics->EnableTooltips (true);
+#ifndef AUv3_API
         graphics->AttachCornerResizer (EUIResizerMode::Size, true);
+#endif
+#endif
         graphics->LoadFont (DEFAULT_FONT, ROBOTO_FN);
 #ifdef IGRAPHICS_NANOVG
         // The menu, text entry and preset display share this context. Keep
@@ -273,8 +290,10 @@ void SoftLotus::configureEditor()
         if (graphics->LoadFont (japanese, MPLUS_FN))
             nvgAddFallbackFont (static_cast<NVGcontext*> (graphics->GetDrawContext()), DEFAULT_FONT, japanese);
 #endif
+#ifndef SOFTLOTUS_IPAD
         graphics->AttachTextEntryControl();
         graphics->AttachPopupMenuControl (IText (14.f));
+#endif
         const auto& background = palette::background;
 #ifdef OS_LINUX
         graphics->SetStrictDrawing (true);
@@ -335,9 +354,15 @@ void SoftLotus::configureEditor()
         auto show = [this, graphics] (bool edit) {
             advancedView = edit;
             graphics->GetControlWithTag (diagramTag)->Hide (edit);
+#ifdef SOFTLOTUS_IPAD
+            ipad::fit (*graphics, edit);
+#elif defined AUv3_API
+            OnParentWindowResize (hostWidth, hostHeight);
+#else
             const int height = edit ? advancedHeight : basicHeight;
             if (graphics->Height() != height)
                 graphics->Resize (graphics->Width(), height, graphics->GetDrawScale());
+#endif
             for (int i : order) graphics->GetControlWithTag (i)->Hide (!edit);
             showDelayTimes (graphics, edit, GetParam (offset + delaySync)->Value() >= .5);
             showParallelControls (graphics, edit && GetParam (offset + parallelOn)->Value() >= .5);

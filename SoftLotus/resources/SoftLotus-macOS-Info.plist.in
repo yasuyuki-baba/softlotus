@@ -4,7 +4,7 @@
 <dict>
   <key>CFBundleExecutable</key><string>SoftLotus</string>
   <key>CFBundleGetInfoString</key><string>Soft Lotus Reverb v@SOFTLOTUS_VERSION@ Copyright 2026 babab</string>
-  <key>CFBundleIdentifier</key><string>io.github.yasuyuki-baba.app.SoftLotus</string>
+  <key>CFBundleIdentifier</key><string>io.github.yasuyuki-baba.SoftLotus</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>Soft Lotus Reverb</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -12,8 +12,9 @@
   <key>CFBundleVersion</key><string>@SOFTLOTUS_VERSION@</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>LSMinimumSystemVersion</key><string>@SOFTLOTUS_MACOS_MIN@</string>
-  <key>NSMainNibFile</key><string>SoftLotus-macOS-MainMenu</string>
+  <key>CFBundleIconFile</key><string>SoftLotus.icns</string>
+  <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Soft Lotus Reverb processes audio from your selected input device.</string>
-  <key>NSPrincipalClass</key><string>SWELLApplication</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>
 </plist>

@@ -71,7 +71,7 @@ void SoftLotus::notifySessionEdit()
     if (_host.canUseState()) _host.stateMarkDirty();
 #elif defined VST3_API
     setDirty (true);
-#elif defined AU_API
+#elif defined AUv3_API
     InformHostOfSessionChange();
 #endif
 }
@@ -117,11 +117,11 @@ void SoftLotus::editUserPreset (const Selection& target, UserEdit action, std::s
         std::lock_guard lock (sessionMutex);
         if (sessionLocked().selection() != target) return;
         session.user = updated;
-#if defined AU_API
+#if defined AUv3_API
         if (target.user.name != updated.name) session.auName.reset();
 #endif
     }
-#if defined AU_API
+#if defined AUv3_API
     if (target.user.name != updated.name) InformHostOfPresetChange();
 #endif
     notifySessionEdit();
@@ -158,7 +158,7 @@ SoftLotus::Sound SoftLotus::referenceSound (const Session& current) const
 
 void SoftLotus::applySound (const Sound& sound, const Sound* alternate)
 {
-#if defined AU_API || defined VST3_API
+#if defined AUv3_API || defined VST3_API
     const auto previous = sessionSnapshot();
 #endif
     {
@@ -180,7 +180,7 @@ void SoftLotus::applySound (const Sound& sound, const Sound* alternate)
 #endif
             session.slot = sound.slot;
             session.user = sound.reference;
-#if defined AU_API
+#if defined AUv3_API
             session.auName.reset();
 #endif
             if (alternate)
@@ -209,7 +209,7 @@ void SoftLotus::applySound (const Sound& sound, const Sound* alternate)
     }
     // A/B and Undo can switch slots without RestorePreset. Finish the edit
     // before notifying hosts that may query the new sound synchronously.
-#if defined AU_API
+#if defined AUv3_API
     if (!previous.samePreset (sessionSnapshot())) InformHostOfPresetChange();
 #elif defined VST3_API
     if (previous.slot != sound.slot) OnPresetsModified();

@@ -58,47 +58,36 @@ inline constexpr unsigned char logoSVG[] = R"svg(@logo_svg@)svg";
   include(ui/about/AboutAssets.cmake)
   set_property(SOURCE ui/Editor.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/about")
 
-  set(softlotus_formats VST3 CLAP AU)
-  if(SOFTLOTUS_BUILD_STANDALONE)
+  set(softlotus_formats VST3 CLAP)
+  if(SOFTLOTUS_BUILD_STANDALONE AND NOT APPLE)
     list(APPEND softlotus_formats APP)
   endif()
   set(font_notices "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/LICENSE-Roboto.txt"
                    "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/LICENSE-MPLUS1p.txt")
-  iplug_add_plugin(SoftLotus
-    SOURCES SoftLotus.cpp SoftLotus.h config.h resources/resource.h
-            state/SessionState.cpp ui/Editor.cpp ui/PresetActions.cpp
-    RESOURCES resources/fonts/Roboto-Regular.ttf resources/fonts/MPLUS1p-Regular.ttf ${font_notices}
-    RC_INCLUDE_DIRS "${SOFTLOTUS_GENERATED}"
-    FORMATS ${softlotus_formats}
-    LINK softlotus-dsp)
-  # iPlug2 creates its AUv2 interface during iplug_add_plugin. Adapt the
-  # interface sources once all requested formats have been configured.
+  set(softlotus_sources SoftLotus.cpp SoftLotus.h config.h resources/resource.h
+                        state/SessionState.cpp ui/Editor.cpp ui/PresetActions.cpp)
+  if(NOT IOS)
+    iplug_add_plugin(SoftLotus
+      SOURCES ${softlotus_sources}
+      RESOURCES resources/fonts/Roboto-Regular.ttf resources/fonts/MPLUS1p-Regular.ttf ${font_notices}
+      RC_INCLUDE_DIRS "${SOFTLOTUS_GENERATED}"
+      FORMATS ${softlotus_formats}
+      LINK softlotus-dsp)
+  endif()
   include(IPlugAdaptations.cmake)
   include(PresetParser.cmake)
   if(APPLE)
-    foreach(format IN ITEMS AU CLAP VST3 macOS)
+    include(apple/Targets.cmake)
+    if(IOS)
+      return()
+    endif()
+    foreach(format IN ITEMS CLAP VST3)
       string(TOLOWER "${format}" suffix)
-      if(format STREQUAL "macOS")
-        set(suffix app)
-      endif()
-      if(TARGET SoftLotus-${suffix})
-        set_property(TARGET SoftLotus-${suffix} PROPERTY MACOSX_BUNDLE_INFO_PLIST
-          "${SOFTLOTUS_GENERATED}/SoftLotus-${format}-Info.plist")
-        if(NOT suffix STREQUAL "app")
-          # Multi-config generators otherwise append Release/ to the bundle path.
-          set_property(TARGET SoftLotus-${suffix} PROPERTY LIBRARY_OUTPUT_DIRECTORY_RELEASE
-            "${CMAKE_BINARY_DIR}/out")
-          if(XCODE)
-            if(NOT DEFINED CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY)
-              set_property(TARGET SoftLotus-${suffix} PROPERTY XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-")
-            endif()
-          else()
-            # The Apple Silicon linker signs the executable alone. Seal the resources too.
-            add_custom_command(TARGET SoftLotus-${suffix} POST_BUILD
-              COMMAND /usr/bin/codesign --force --sign - "$<TARGET_BUNDLE_DIR:SoftLotus-${suffix}>"
-              VERBATIM)
-          endif()
-        endif()
+      set_target_properties(SoftLotus-${suffix} PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${SOFTLOTUS_GENERATED}/SoftLotus-${format}-Info.plist"
+        LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/out")
+      if(NOT DEFINED CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY)
+        set_property(TARGET SoftLotus-${suffix} PROPERTY XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-")
       endif()
     endforeach()
   endif()
@@ -157,14 +146,10 @@ inline constexpr unsigned char logoSVG[] = R"svg(@logo_svg@)svg";
 
     if(APPLE)
       find_program(SOFTLOTUS_AUVAL_EXECUTABLE NAMES auval REQUIRED PATHS /usr/bin)
-      if(IPLUG_DEPLOY_PLUGINS)
-        message(FATAL_ERROR "Disable IPLUG_DEPLOY_PLUGINS before running temporary Audio Unit validation")
-      endif()
-      add_dependencies(softlotus-validate SoftLotus-au)
+      add_dependencies(softlotus-validate SoftLotus)
       add_custom_command(TARGET softlotus-validate POST_BUILD
-        COMMAND ${isolated_host} /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-audio-unit.sh"
-                "$<TARGET_BUNDLE_DIR:SoftLotus-au>" "${SOFTLOTUS_AUVAL_EXECUTABLE}"
-                "${SOFTLOTUS_PLUGINVAL_EXECUTABLE}" aufx Slts BABA
+        COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-audio-unit.sh"
+                "$<TARGET_BUNDLE_DIR:SoftLotus>" --auval "${SOFTLOTUS_AUVAL_EXECUTABLE}"
         VERBATIM)
     endif()
   endif()
@@ -209,6 +194,16 @@ if(SOFTLOTUS_ENABLE_TESTS)
     target_compile_features(softlotus-session-tests PRIVATE cxx_std_20)
     add_test(NAME softlotus-session-xml COMMAND softlotus-session-tests)
   endif()
+  add_executable(softlotus-ipad-layout-tests tests/IPadLayout.cpp)
+  target_compile_features(softlotus-ipad-layout-tests PRIVATE cxx_std_20)
+  softlotus_enable_warnings(softlotus-ipad-layout-tests)
+  add_test(NAME softlotus-ipad-layout COMMAND softlotus-ipad-layout-tests)
+  add_executable(softlotus-ipad-automation-tests tests/ipad/Automation.cpp)
+  target_link_libraries(softlotus-ipad-automation-tests PRIVATE softlotus-dsp)
+  softlotus_enable_warnings(softlotus-ipad-automation-tests)
+  add_test(NAME softlotus-ipad-automation COMMAND softlotus-ipad-automation-tests)
+  add_test(NAME softlotus-ipad-bundle COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/ipad/Bundle.py")
   find_package(Threads REQUIRED)
   add_executable(softlotus-thread-tests tests/ThreadTests.cpp)
   target_compile_features(softlotus-thread-tests PRIVATE cxx_std_20)
@@ -231,8 +226,11 @@ if(SOFTLOTUS_ENABLE_TESTS)
   target_link_libraries(softlotus-tests PRIVATE softlotus-dsp)
   softlotus_enable_warnings(softlotus-tests)
   # Keep the documented portable build target sufficient for a full CTest run.
-  add_dependencies(softlotus-tests softlotus-thread-tests)
-  add_custom_target(softlotus-test-run COMMAND softlotus-tests COMMAND softlotus-thread-tests
+  add_dependencies(softlotus-tests softlotus-thread-tests
+    softlotus-ipad-layout-tests softlotus-ipad-automation-tests)
+  add_custom_target(softlotus-test-run
+    COMMAND softlotus-tests COMMAND softlotus-thread-tests
+    COMMAND softlotus-ipad-layout-tests COMMAND softlotus-ipad-automation-tests
     DEPENDS softlotus-tests USES_TERMINAL)
   add_test(NAME softlotus-adapters
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/AdapterTests.cmake")
@@ -257,9 +255,7 @@ function(softlotus_host_test format)
   add_test(NAME softlotus-${format} COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_host.py" "$<TARGET_FILE:softlotus-${format}-tests>" ${ARGN})
   set_tests_properties(softlotus-${format} PROPERTIES TIMEOUT 30)
-  if(NOT format STREQUAL "au")
-    set_tests_properties(softlotus-${format} PROPERTIES LABELS concurrency)
-  endif()
+  set_tests_properties(softlotus-${format} PROPERTIES LABELS concurrency)
 
   if(SOFTLOTUS_ENABLE_BENCHMARK AND (format STREQUAL "vst3" OR format STREQUAL "clap"))
     # Run the formats serially, after all test executables and modules have linked.
@@ -297,13 +293,15 @@ if(SOFTLOTUS_ENABLE_TESTS AND TARGET SoftLotus-vst3 AND (WIN32 OR CMAKE_SYSTEM_N
   softlotus_host_test(vst3 "$<TARGET_FILE:SoftLotus-vst3>")
 endif()
 
-if(SOFTLOTUS_ENABLE_TESTS AND APPLE AND TARGET SoftLotus-au)
-  add_executable(softlotus-au-tests tests/AUStateTests.cpp)
-  target_compile_features(softlotus-au-tests PRIVATE cxx_std_20)
-  target_include_directories(softlotus-au-tests PRIVATE "${IPLUG2_DIR}/WDL")
-  target_link_libraries(softlotus-au-tests PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
-  add_dependencies(softlotus-au-tests SoftLotus-au)
-  softlotus_host_test(au "$<TARGET_FILE:SoftLotus-au>")
+if(SOFTLOTUS_ENABLE_TESTS AND APPLE AND TARGET SoftLotus)
+  add_executable(softlotus-au-tests tests/AUv3Checks.swift tests/mac/AUHost.swift)
+  set_target_properties(softlotus-au-tests PROPERTIES XCODE_ATTRIBUTE_SWIFT_VERSION 5.0)
+  target_compile_options(softlotus-au-tests PRIVATE -parse-as-library)
+  target_link_libraries(softlotus-au-tests PRIVATE "-framework AVFoundation" "-framework CoreAudioKit")
+  add_dependencies(softlotus-au-tests SoftLotus)
+  add_test(NAME softlotus-au COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-audio-unit.sh"
+    "$<TARGET_BUNDLE_DIR:SoftLotus>" --probe "$<TARGET_FILE:softlotus-au-tests>")
+  set_tests_properties(softlotus-au PROPERTIES TIMEOUT 180)
 endif()
 
 if(SOFTLOTUS_ENABLE_TESTS AND TARGET SoftLotus-clap)

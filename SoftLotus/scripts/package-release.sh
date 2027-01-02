@@ -18,7 +18,7 @@ targets=(softlotus-clap-tests)
 tests=(softlotus-clap)
 case "$platform" in
   macOS)
-    bundles+=(SoftLotus.component)
+    bundles+=(SoftLotus.app)
     targets+=(SoftLotus-vst3 softlotus-au-tests)
     tests+=(softlotus-au)
     ;;
@@ -77,13 +77,24 @@ if [[ "$platform" != Windows ]]; then
   find "$payload" -type d -exec chmod 0755 {} +
   find "$payload" -type f -exec chmod 0644 {} +
   if [[ "$platform" == macOS ]]; then
-    for ext in vst3 clap component; do
+    # The containing app seals its nested extension. Sign it last.
+    for ext in vst3 clap appex app; do
       bundle="$payload/SoftLotus.$ext"
-      chmod 0755 "$bundle/Contents/MacOS/SoftLotus"
-      archs=$(lipo -archs "$bundle/Contents/MacOS/SoftLotus")
+      executable=SoftLotus
+      entitlements=()
+      if [[ "$ext" == appex ]]; then
+        bundle="$payload/SoftLotus.app/Contents/PlugIns/SoftLotusUnit.appex"
+        executable=SoftLotusUnit
+        entitlements=(--entitlements SoftLotus/apple/MacUnit.entitlements)
+      elif [[ "$ext" == app ]]; then
+        entitlements=(--entitlements SoftLotus/apple/MacApp.entitlements)
+      fi
+      chmod 0755 "$bundle/Contents/MacOS/$executable"
+      archs=$(lipo -archs "$bundle/Contents/MacOS/$executable")
       [[ "$archs" == arm64 ]] || { echo "Expected arm64 for $ext, got $archs" >&2; exit 1; }
       if [[ ${#signing[@]} != 0 ]]; then
-        codesign --force --timestamp --options runtime --keychain "$2" --sign "$3" "$bundle"
+        codesign --force --timestamp --options runtime --keychain "$2" --sign "$3" \
+          ${entitlements[@]+"${entitlements[@]}"} "$bundle"
         chmod 0644 "$bundle/Contents/_CodeSignature/CodeResources"
         verify_options=(--signed-payload "$payload")
       fi

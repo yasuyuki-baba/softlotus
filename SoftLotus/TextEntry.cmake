@@ -14,7 +14,7 @@ function(softlotus_adapt_text_entry variable)
   # object that read the upstream header. Change the affected compile commands
   # as well. Each platform file includes NanoVG's implementation directly.
   get_target_property(consumers iPlug2::IGraphics INTERFACE_SOURCES)
-  list(FILTER consumers INCLUDE REGEX "/IGraphics(Mac|Linux|Win)?[.](cpp|mm)$")
+  list(FILTER consumers INCLUDE REGEX "/IGraphics(Mac|IOS|Linux|Win)?[.](cpp|mm)$")
   set_property(SOURCE ${consumers} APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
   set_property(SOURCE ${consumers} APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/ITextEntryControl.h")
 

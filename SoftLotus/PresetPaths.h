@@ -6,6 +6,9 @@
 
 namespace softlotus::presets
 {
+#ifdef SOFTLOTUS_IPAD
+fs::path root();
+#else
 inline std::filesystem::path root()
 {
     // Known folders on Windows and macOS need not follow HOME. The host-test
@@ -20,6 +23,7 @@ inline std::filesystem::path root()
     iplug::AppSupportPath (path);
     return utf8Path (path.Get()) / "Soft Lotus" / "Presets";
 }
+#endif
 
 inline Library userLibrary()
 {

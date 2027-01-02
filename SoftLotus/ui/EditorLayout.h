@@ -70,12 +70,23 @@ struct EditorLayout
         comparisonBounds = Rect (copyBounds.L - 90, 14, copyBounds.L - 4, 46);
         presetBounds = Rect (180, 12, comparisonBounds.L - 12, 46);
         logoBounds = Rect (body.L, presetBounds.T, presetBounds.L - 14, presetBounds.B);
+#ifdef SOFTLOTUS_IPAD
+        for (auto* target : { &tabBounds, &copyBounds, &comparisonBounds, &presetBounds })
+        {
+            target->T = 7;
+            target->B = 53;
+        }
+        routingBounds = routingBounds.GetVPadded (8.f);
+        constexpr float header = 44.f, toggle = 38.f;
+#else
+        constexpr float header = 30.f, toggle = 24.f;
+#endif
         for (int i = 0; i < static_cast<int> (basic.size()); ++i)
             basic[i] = basicContent.GetGridCell (i, 1, static_cast<int> (basic.size())).GetPadded (-8.f);
 
         // Share one row pitch across both tiers. The densest panels are Stereo Delay and Reverb.
         constexpr int upperRows = 6, lowerRows = 7;
-        constexpr float gutter = 5.f, padding = 7.f, header = 30.f;
+        constexpr float gutter = 5.f, padding = 7.f;
         constexpr float overhead = 2 * (gutter + padding) + header;
         const float rowHeight = std::floor ((content.H() - 2 * overhead) / (upperRows + lowerRows));
         const float split = content.T + overhead + upperRows * rowHeight;
@@ -86,11 +97,11 @@ struct EditorLayout
             else column.T = split;
             panels[group] = column.GetPadded (-gutter);
             const auto& panel = panels[group];
-            headings[group] = panel.GetPadded (-10.f).GetFromTop (22.f);
+            headings[group] = panel.GetPadded (-10.f).GetFromTop (toggle - 2.f);
             headings[group].R -= 62.f;
             int first = starts[group];
             if (group < 5)
-                advanced[order[first++]] = panel.GetPadded (-8.f).GetFromTop (24.f).GetFromRight (54.f);
+                advanced[order[first++]] = panel.GetPadded (-8.f).GetFromTop (toggle).GetFromRight (54.f);
             if (group == 2)
             {
                 headings[group].R -= 60.f;

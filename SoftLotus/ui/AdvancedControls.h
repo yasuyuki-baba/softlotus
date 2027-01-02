@@ -76,7 +76,12 @@ public:
         {
             WDL_String text;
             text.SetFormatted (16, "%.0f", total());
+#ifdef SOFTLOTUS_IPAD
+            softlotus::ui::ipad::prompt (*GetUI(), "Threshold (dB)", text.Get(), true,
+                [this] (const char* input) { OnTextEntryCompletion (input, iplug::kNoValIdx); });
+#else
             GetUI()->CreateTextEntry (*this, mStyle.valueText, mValueBounds, text.Get(), iplug::kNoValIdx);
+#endif
         }
         else if (dragging) drag (x);
     }

@@ -1,0 +1,45 @@
+name: iPad app and AUv3
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'SoftLotus/**'
+      - 'modules/iPlug2'
+      - 'CMakeLists.txt'
+      - '.github/workflows/ipad.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'SoftLotus/**'
+      - 'modules/iPlug2'
+      - 'CMakeLists.txt'
+      - '.github/workflows/ipad.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  ipad:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Check the unsigned iPad archive
+        run: bash SoftLotus/scripts/build-ipad.sh device
+      - name: Build and check the simulator app
+        run: bash SoftLotus/scripts/build-ipad.sh simulator --build-only
+      - name: Verify AUv3 audio, session recall and the standalone editor
+        run: |
+          build=build/ipad-simulator
+          python3 SoftLotus/tests/ipad/RunSimulator.py "$build/SoftLotus/Release-iphonesimulator/SoftLotus.app" "$build"
+      - name: Save the iPad preview
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: SoftLotus-iPad-preview
+          path: build/ipad-simulator/iPad.png
+          if-no-files-found: error
+          retention-days: 7

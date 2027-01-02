@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Palette.h"
+#ifdef SOFTLOTUS_IPAD
+#include "IPadEditor.h"
+#endif
 #include "../PresetPaths.h"
 #include "../SoftLotus.h"
 #include "IControls.h"
@@ -50,10 +53,15 @@ public:
     {
         MakeRects (mRECT);
         auto bounds = GetWidgetBounds();
-        const auto next = bounds.ReduceFromRight (34.f);
-        const auto previous = bounds.ReduceFromRight (34.f);
+#ifdef SOFTLOTUS_IPAD
+        constexpr float buttonWidth = 44.f;
+#else
+        constexpr float buttonWidth = 34.f;
+#endif
+        const auto next = bounds.ReduceFromRight (buttonWidth);
+        const auto previous = bounds.ReduceFromRight (buttonWidth);
         // Keep the arrow targets fixed when Undo appears or disappears.
-        const auto undo = undoButton && !undoButton->IsHidden() ? bounds.ReduceFromRight (34.f) : iplug::igraphics::IRECT {};
+        const auto undo = undoButton && !undoButton->IsHidden() ? bounds.ReduceFromRight (buttonWidth) : iplug::igraphics::IRECT {};
         ForAllChildrenFunc ([&] (int index, IControl* child) {
             if (child == undoButton)
             {
@@ -106,7 +114,7 @@ public:
             {
                 const auto& issue = issues.at (action - firstUser - users.size());
                 const auto message = issue.file + "\n\n" + issue.reason;
-                GetUI()->ShowMessageBox (message.c_str(), "Preset file issue", iplug::igraphics::kMB_OK);
+                alert ("Preset file issue", message.c_str());
             }
             else if (action >= firstUser)
                 p.recallUserFromUI (users.at (action - firstUser));
@@ -117,8 +125,13 @@ public:
             else if (action == saveAs || (action == renamePreset && menuTarget.user))
             {
                 naming = PendingName { menuTarget, action == saveAs ? UserEdit::saveAs : UserEdit::rename };
-                GetUI()->CreateTextEntry (*this, iplug::igraphics::IText (16.f), mRECT,
-                                          action == saveAs ? "" : menuTarget.user.name.data());
+                const char* name = action == saveAs ? "" : menuTarget.user.name.data();
+#ifdef SOFTLOTUS_IPAD
+                softlotus::ui::ipad::prompt (*GetUI(), action == saveAs ? "Save preset as" : "Rename preset",
+                    name, false, [this] (const char* input) { OnTextEntryCompletion (input, iplug::kNoValIdx); });
+#else
+                GetUI()->CreateTextEntry (*this, iplug::igraphics::IText (16.f), mRECT, name);
+#endif
             }
             else if (action == save && menuTarget.user)
                 p.editUserPreset (menuTarget, UserEdit::save);
@@ -126,9 +139,15 @@ public:
             {
                 using namespace iplug::igraphics;
                 const std::string message = std::string ("Delete ") + menuTarget.user.name.data() + " from the preset library?";
-                GetUI()->ShowMessageBox (message.c_str(), "Delete preset", kMB_YESNO, [this, target = menuTarget] (EMsgBoxResult result) {
-                    if (result == kYES) handle ([&] { plugin().editUserPreset (target, UserEdit::erase); });
-                });
+                const auto erase = [this, target = menuTarget] {
+                    handle ([&] { plugin().editUserPreset (target, UserEdit::erase); });
+                };
+#ifdef SOFTLOTUS_IPAD
+                softlotus::ui::ipad::message (*GetUI(), "Delete preset", message.c_str(), erase);
+#else
+                GetUI()->ShowMessageBox (message.c_str(), "Delete preset", kMB_YESNO,
+                    [erase] (EMsgBoxResult result) { if (result == kYES) erase(); });
+#endif
             }
         });
     }
@@ -179,12 +198,21 @@ private:
         return static_cast<iplug::igraphics::IVButtonControl*> (GetChild (static_cast<int> (ESubControl::PresetMenu)));
     }
 
+    void alert (const char* title, const char* body)
+    {
+#ifdef SOFTLOTUS_IPAD
+        softlotus::ui::ipad::message (*GetUI(), title, body);
+#else
+        GetUI()->ShowMessageBox (body, title, iplug::igraphics::kMB_OK);
+#endif
+    }
+
     template<class Action> void handle (Action action)
     {
         try { action(); }
         catch (const std::exception& e)
         {
-            GetUI()->ShowMessageBox (e.what(), "Soft Lotus presets", iplug::igraphics::kMB_OK);
+            alert ("Soft Lotus presets", e.what());
         }
     }
 

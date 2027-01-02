@@ -58,7 +58,8 @@ runs:
         fi
         options+=("-DSOFTLOTUS_VERSION=$version" -DBUILD_TESTING=ON -DSOFTLOTUS_ENABLE_TESTS=ON)
         python_path=$(python -c 'import sys; print(sys.executable)')
-        cmake "${options[@]}" -B build/native -DSOFTLOTUS_BUILD_AUDITION=ON -DPython3_EXECUTABLE="$python_path"
+        bash .github/actions/build-and-test/check.sh "Configure failed" \
+          cmake "${options[@]}" -B build/native -DSOFTLOTUS_BUILD_AUDITION=ON -DPython3_EXECUTABLE="$python_path"
 
     - name: Check that configure left the iPlug2 SDK directories untouched
       shell: bash
@@ -82,7 +83,7 @@ runs:
         bash .github/actions/build-and-test/check.sh "CTest failed"
         ctest --test-dir build/native -C Release --output-on-failure --no-tests=error
 
-    - name: Validate macOS VST3 and Audio Unit with temporary preset libraries
+    - name: Validate macOS VST3 with pluginval and AUv3 with auval
       if: runner.os == 'macOS'
       shell: bash
       run: >-

@@ -2,6 +2,9 @@
 
 #include "IControl.h"
 #include "AboutArtwork.h"
+#ifdef SOFTLOTUS_IPAD
+#include "../IPadEditor.h"
+#endif
 #include <algorithm>
 #include <functional>
 #include <string>
@@ -44,6 +47,9 @@ public:
         mHover = mFocus = Action::inactive;
         mLinkFallback = Action::inactive;
         Hide(false);
+#ifdef SOFTLOTUS_IPAD
+        softlotus::ui::ipad::reveal(*GetUI(), Panel().GetPadded(8));
+#endif
     }
 
     void Close()
@@ -105,6 +111,12 @@ public:
             g.FillRoundRect({255, 42, 50, 61}, r, 6);
             g.DrawRoundRect(hot ? accent : border, r, 6);
             const bool site = action == Action::website;
+#ifdef SOFTLOTUS_IPAD
+            if (action == mLinkFallback) {
+                g.DrawText(ui::IText(14, accent, mProduct.font), "Copied", r);
+                continue;
+            }
+#endif
             // Some extension hosts silently decline to open external URLs.
 #ifndef OS_IOS
             if (action == mLinkFallback)
@@ -169,8 +181,6 @@ private:
         return "CLAP";
 #elif defined(AUv3_API)
         return "Audio Unit v3";
-#elif defined(AU_API)
-        return "Audio Unit v2";
 #else
         return "Standalone";
 #endif
@@ -180,7 +190,7 @@ private:
     {
 #if defined(VST3_API) || defined(VST3C_API)
         return "VST is a registered trademark of Steinberg Media Technologies GmbH.";
-#elif defined(AU_API) || defined(AUv3_API)
+#elif defined(AUv3_API)
         return "The Audio Units logo is a trademark of Apple Computer, Inc.";
 #else
         return nullptr;
@@ -197,8 +207,8 @@ private:
             g.FillRoundRect(ui::COLOR_WHITE, frame, 6);
             g.DrawSVG(mMark, frame.GetCentredInside(90.f, 90.f * mMark.H() / mMark.W()));
         }
-#elif defined(VST3_API) || defined(VST3C_API) || defined(AU_API) || defined(AUv3_API)
-#if defined(AU_API) || defined(AUv3_API)
+#elif defined(VST3_API) || defined(VST3C_API) || defined(AUv3_API)
+#if defined(AUv3_API)
         constexpr auto name = "babab-audio-units.png";
         constexpr float width = 84.f;
 #else
@@ -251,10 +261,17 @@ private:
         if (action == Action::inactive) return;
         if (action == Action::close) return Close();
         const auto& url = action == Action::website ? mWebsite : mRepository;
+#ifdef SOFTLOTUS_IPAD
+        // An Audio Unit extension cannot launch another app.
+        softlotus::ui::ipad::copyAddress(url.c_str());
+        mLinkFallback = action;
+        SetDirty(false);
+#else
         if (!GetUI()->OpenURL(url.c_str())) {
             mLinkFallback = action;
             SetDirty(false);
         }
+#endif
     }
 
     Product mProduct;
