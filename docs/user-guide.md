@@ -83,9 +83,11 @@ If Soft Lotus cannot load a file, choose **File issues** in the preset menu to s
 
 Each saved sound is one XML file. On desktop, you can copy its `.xml` file between the folders below. Keep the filename unchanged.
 
-On Mac, AUv3 and the standalone app share one folder. VST 3 and CLAP share a separate folder.
+On Mac, AUv3 and the standalone app share a folder by default. To share user presets with VST 3 and CLAP, open either plug-in once to create its folder. Then click the preset name in AUv3 or the standalone app and select **Choose User Preset Folder...**. Press **Shift-Command-G** and enter the macOS VST 3 and CLAP path below. Confirm the **User** folder.
 
-| Platform | User preset folder |
+Soft Lotus remembers your choice. **Use Default User Folder** switches back. Switching folders leaves existing files in place and keeps Factory presets separate.
+
+| Platform | Default user preset folder |
 |---|---|
 | macOS AUv3 and standalone | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets/User` |
 | macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets/User` |

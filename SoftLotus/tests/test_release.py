@@ -60,6 +60,9 @@ class ReleaseTests(unittest.TestCase):
                 expected = {"com.apple.security.app-sandbox": True}
                 if target == "MacApp":
                     expected["com.apple.security.device.audio-input"] = True
+                else:
+                    expected["com.apple.security.files.user-selected.read-write"] = True
+                    expected["com.apple.security.files.bookmarks.app-scope"] = True
                 self.assertEqual(plistlib.loads(path.read_bytes()), expected)
 
     def test_versions(self):

@@ -1,4 +1,6 @@
 #include "../PresetLibrary.h"
+#include "../UserPresetFolder.h"
+#include "../apple/UserFolderBookmark.h"
 #include "SoftLotusVersion.h"
 #include <iostream>
 
@@ -18,6 +20,66 @@ template<class Action> void rejected (Action action, std::string_view diagnostic
         return;
     }
     throw std::runtime_error ("Invalid preset operation succeeded");
+}
+
+void testSharedUserFolder (const std::filesystem::path& root)
+{
+    using namespace softlotus;
+    using namespace softlotus::presets;
+    const auto local = root / "Sandbox" / "Presets";
+    const auto desktop = root / "Soft Lotus" / "Presets";
+    loadFactory (local);
+    loadFactory (desktop);
+    const auto selected = selectedUserDirectory (desktop / "User" / "");
+    require (selected == desktop / "User" && selectedUserDirectory (desktop) == selected,
+             "The picker must isolate the shared User directory");
+    require (userDirectory (selected / "") == selected, "A resolved User URL may end in a slash");
+    rejected ([&] { userDirectory (desktop); }); // A restored grant must still identify User.
+    rejected ([&] { selectedUserDirectory (desktop / "Factory"); });
+    rejected ([&] { selectedUserDirectory (root / "Missing" / "User"); });
+    rejected ([&] { selectedUserDirectory ("User"); });
+#ifndef _WIN32
+    const auto alias = root / "User";
+    fs::create_directory_symlink (desktop / "Factory", alias);
+    rejected ([&] { selectedUserDirectory (alias); });
+    fs::remove (alias);
+#endif
+
+    const Library desktopUsers (desktop / "User"), shared (selected), localUsers (local / "User");
+    auto sound = parseXML (factoryXML.front());
+    sound.setName ("Shared");
+    localUsers.add (sound);
+    desktopUsers.add (sound);
+    auto edited = sound;
+    edited.values[decay] = 5.6;
+    shared.save (sound, edited);
+    require (desktopUsers.load (sound) == edited && localUsers.load (sound) == sound,
+             "Shared edit did not stay in the selected User directory");
+    desktopUsers.erase (edited);
+    require (shared.list().empty() && localUsers.list() == std::vector { sound },
+             "Sharing copied or deleted local presets");
+    require (readXML (desktop / "Factory" / "Soft Lotus.xml") == factoryXML.front()
+             && readXML (local / "Factory" / "Soft Lotus.xml") == factoryXML.front(),
+             "User sharing changed factory programs");
+
+    const UserFolder current { selected };
+    current.requireSameDirectory (desktop / "User");
+    rejected ([&] { current.requireSameDirectory (local / "User"); }, "folder changed");
+    const UserFolderBookmark setting (local);
+    const std::string bytes ("a\0b", 3);
+    require (setting.read().empty(), "Unexpected shared folder on first use");
+    setting.save (bytes);
+    require (UserFolderBookmark (local).read() == bytes, "Lost bookmark data across instances");
+    rejected ([&] { setting.save (""); });
+    setting.save ("renewed", bytes);
+    setting.save ("stale", bytes);
+    require (setting.read() == "renewed", "Stale renewal replaced a newer selection");
+    setting.reset();
+    setting.save ("stale", "renewed");
+    require (setting.read().empty() && localUsers.load (sound) == sound, "Reset lost a preset or revived a grant");
+    writeFile (local / "UserFolder.bookmark", "", false);
+    rejected ([&] { setting.read(); }, "Choose the User folder");
+    setting.reset();
 }
 
 void testRejectedVersions (const std::filesystem::path& root)
@@ -161,6 +223,7 @@ int main()
         presets::writeFile (first, editedRelease, true);
         presets::loadFactory (root);
         require (presets::readXML (first) == editedRelease, "Version update overwrote a local edit");
+        testSharedUserFolder (root / "Sharing");
         testRejectedVersions (root);
         std::string xml (factoryXML.front());
         wdl_xml_parser parser (xml.data(), static_cast<int> (xml.size()));

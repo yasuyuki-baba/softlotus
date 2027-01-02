@@ -117,14 +117,20 @@ public:
                 alert ("Preset file issue", message.c_str());
             }
             else if (action >= firstUser)
-                p.recallUserFromUI (users.at (action - firstUser));
+                p.recallUserFromUI (menuDirectory, users.at (action - firstUser));
             else if (action >= firstFactory)
                 p.recallFactoryFromUI (action - firstFactory);
+#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
+            else if (action == chooseFolder)
+                chooseUserFolder();
+            else if (action == defaultFolder)
+                softlotus::presets::resetUserFolder (softlotus::presets::root());
+#endif
             else if (p.sessionSnapshot().selection() != menuTarget)
                 return;
             else if (action == saveAs || (action == renamePreset && menuTarget.user))
             {
-                naming = PendingName { menuTarget, action == saveAs ? UserEdit::saveAs : UserEdit::rename };
+                naming = PendingName { menuDirectory, menuTarget, action == saveAs ? UserEdit::saveAs : UserEdit::rename };
                 const char* name = action == saveAs ? "" : menuTarget.user.name.data();
 #ifdef SOFTLOTUS_IPAD
                 softlotus::ui::ipad::prompt (*GetUI(), action == saveAs ? "Save preset as" : "Rename preset",
@@ -134,13 +140,13 @@ public:
 #endif
             }
             else if (action == save && menuTarget.user)
-                p.editUserPreset (menuTarget, UserEdit::save);
+                p.editUserPreset (menuDirectory, menuTarget, UserEdit::save);
             else if (action == removePreset && menuTarget.user)
             {
                 using namespace iplug::igraphics;
                 const std::string message = std::string ("Delete ") + menuTarget.user.name.data() + " from the preset library?";
-                const auto erase = [this, target = menuTarget] {
-                    handle ([&] { plugin().editUserPreset (target, UserEdit::erase); });
+                const auto erase = [this, directory = menuDirectory, target = menuTarget] {
+                    handle ([&] { plugin().editUserPreset (directory, target, UserEdit::erase); });
                 };
 #ifdef SOFTLOTUS_IPAD
                 softlotus::ui::ipad::message (*GetUI(), "Delete preset", message.c_str(), erase);
@@ -156,7 +162,7 @@ public:
     {
         const auto pending = std::exchange (naming, std::nullopt);
         if (!pending || !text || !*text) return;
-        handle ([&] { plugin().editUserPreset (pending->target, pending->action, text); });
+        handle ([&] { plugin().editUserPreset (pending->directory, pending->target, pending->action, text); });
     }
 
 private:
@@ -177,11 +183,19 @@ private:
     using UserEdit = SoftLotus::UserEdit;
     struct PendingName
     {
+        std::filesystem::path directory;
         SoftLotus::Selection target;
         UserEdit action;
     };
     using Menu = iplug::igraphics::IPopupMenu;
-    enum { saveAs, save, renamePreset, removePreset, firstFactory, firstUser = firstFactory + softlotus::factoryPresets.size() };
+    enum
+    {
+        saveAs, save, renamePreset, removePreset,
+#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
+        chooseFolder, defaultFolder,
+#endif
+        firstFactory, firstUser = firstFactory + softlotus::factoryPresets.size()
+    };
     std::string lastName, label;
     float lastWidth = -1;
     bool lastChanged = false;
@@ -189,6 +203,7 @@ private:
     std::vector<softlotus::UserPreset> users;
     std::vector<softlotus::PresetIssue> issues;
     SoftLotus::Selection menuTarget;
+    std::filesystem::path menuDirectory;
     std::optional<PendingName> naming;
 
     SoftLotus& plugin() { return *dynamic_cast<SoftLotus*> (GetDelegate()); }
@@ -216,6 +231,24 @@ private:
         }
     }
 
+#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
+    // An AU host may close the editor while the sheet is still open.
+    std::shared_ptr<int> lifetime = std::make_shared<int>();
+
+    void chooseUserFolder()
+    {
+        WDL_String path;
+        GetUI()->PromptForDirectory (path, [this, alive = std::weak_ptr (lifetime)]
+            (const WDL_String&, const WDL_String& chosen) {
+                if (alive.expired() || !chosen.GetLength()) return;
+                handle ([&] {
+                    using namespace softlotus::presets;
+                    softlotus::presets::chooseUserFolder (root(), utf8Path (chosen.Get()));
+                });
+            });
+    }
+#endif
+
     void openMenu()
     {
         auto& p = plugin();
@@ -223,7 +256,23 @@ private:
         menu.Clear();
         users.clear();
         issues = p.factoryIssues;
-        handle ([&] { users = softlotus::presets::userLibrary().list (&issues); });
+        menuDirectory.clear();
+#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
+        bool canReset = true;
+#endif
+        try
+        {
+            const auto folder = softlotus::presets::userFolder();
+#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
+            canReset = static_cast<bool> (folder.access);
+#endif
+            users = softlotus::presets::Library (folder.directory).list (&issues);
+            menuDirectory = folder.directory;
+        }
+        catch (const std::exception& e)
+        {
+            issues.push_back ({ "User folder", softlotus::presets::issueReason (e) });
+        }
         auto* factory = new Menu();
         menu.AddItem ("Factory", factory);
         for (int i = 0; i < p.NPresets(); ++i)
@@ -231,15 +280,21 @@ private:
                 ->SetChecked (!menuTarget.user && menuTarget.slot == i);
         auto* personal = new Menu();
         menu.AddItem ("User", personal);
-        if (users.empty()) personal->AddItem ("No user presets", -1, Menu::Item::kDisabled);
+        if (users.empty())
+            personal->AddItem (menuDirectory.empty() ? "User folder unavailable" : "No user presets", -1, Menu::Item::kDisabled);
         for (int i = 0; i < static_cast<int> (users.size()); ++i)
             personal->AddItem (new Menu::Item (users[i].name.data(), 0, firstUser + i))->SetChecked (users[i] == menuTarget.user);
         const bool stored = std::find (users.begin(), users.end(), menuTarget.user) != users.end();
         menu.AddSeparator();
-        menu.AddItem (new Menu::Item ("Save As...", 0, saveAs));
+        menu.AddItem (new Menu::Item ("Save As...", 0, saveAs))->SetEnabled (!menuDirectory.empty());
         menu.AddItem (new Menu::Item ("Save", 0, save))->SetEnabled (stored);
         menu.AddItem (new Menu::Item ("Rename...", 0, renamePreset))->SetEnabled (stored);
         menu.AddItem (new Menu::Item ("Delete...", 0, removePreset))->SetEnabled (stored);
+#ifdef SOFTLOTUS_MAC_PRESET_FOLDER
+        menu.AddSeparator();
+        menu.AddItem (new Menu::Item ("Choose User Preset Folder...", 0, chooseFolder));
+        menu.AddItem (new Menu::Item ("Use Default User Folder", 0, defaultFolder))->SetEnabled (canReset);
+#endif
         if (!issues.empty())
         {
             auto* files = new Menu();
