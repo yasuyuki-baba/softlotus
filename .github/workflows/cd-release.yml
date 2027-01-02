@@ -133,7 +133,7 @@ jobs:
 
             Soft Lotus is an atmospheric reverb for shoegaze and dream pop. This desktop release includes six presets and runs as VST® 3 and CLAP on macOS, Windows and Linux.
 
-            - **macOS 12+ (Apple Silicon)** - Open `soft-lotus-reverb-macOS.dmg` and run `SoftLotus.pkg`. Select **Standalone app and AUv3** for Audio Units. Open the app once and keep it installed.
+            - **macOS 12+ (Apple Silicon)** - Open `soft-lotus-reverb-macOS.dmg` and run `SoftLotus.pkg`. Select **Standalone app and AUv3** for Audio Units. Open the app once and keep it installed. To share presets with VST 3 and CLAP, confirm the suggested `User` folder on first save in the app or AUv3.
             - **Windows (x64)** - Extract `soft-lotus-reverb-Windows.zip` and run `SoftLotus-Setup.exe`. The installer is unsigned.
             - **Linux (x86-64)** - Extract `soft-lotus-reverb-Linux.tar.gz`. Keep the CLAP resource folder beside the plug-in.
 

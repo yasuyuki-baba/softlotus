@@ -30,6 +30,10 @@ For a manual installation in Finder, choose **Go > Go to Folder** and paste the 
 
 For AUv3, open `SoftLotus.app` once to register the extension, then rescan Audio Units in your DAW. You can quit the app. Keep it installed because removing it also removes AUv3.
 
+When installing on the startup volume, `SoftLotus.pkg` creates `~/Library/Application Support/Soft Lotus/Presets/User/` for the logged-in user, even if you select only **Standalone app and AUv3**. Existing presets stay intact. After a manual install or in another account, open VST 3 or CLAP once or create the folder in Finder.
+
+To share presets with VST 3 and CLAP, select that folder and click **Choose Folder** the first time you use **Save As...** in AUv3 or the standalone app. This grants both editors access.
+
 If macOS cannot verify the developer during a scan, check the release source and [verify the download](#verify-a-download). For a build you trust, look for the blocked plug-in under **System Settings > Privacy & Security** (macOS 12 uses **System Preferences > Security & Privacy > General**). If macOS offers **Open Anyway** for that plug-in, approve it and rescan in your DAW. Keep Gatekeeper enabled. Stop if macOS reports malware or damage.
 
 ## Windows

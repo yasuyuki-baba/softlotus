@@ -13,6 +13,7 @@ from zipfile import ZipFile
 from verify_release import MAC_UNIT, configured_version, write_checksum
 
 FORMATS = {"app": "/Applications", "vst3": "/Library/Audio/Plug-Ins/VST3", "clap": "/Library/Audio/Plug-Ins/CLAP"}
+POSTINSTALL = Path(__file__).resolve().parents[1] / "installer/macos/postinstall"
 
 
 def distribution(version):
@@ -64,6 +65,10 @@ def macos(stage, version, signing=None):
     xml.write(spec, encoding="utf-8", xml_declaration=True)
     image = stage / "image"
     image.mkdir()
+    # Each component can be installed on its own. Stage only the intended script.
+    scripts = stage / "scripts"
+    scripts.mkdir()
+    shutil.copyfile(POSTINSTALL, scripts / "postinstall").chmod(0o755)
     for ref in xml.findall("pkg-ref"):
         ext = Path(ref.text).stem
         root = stage_component(stage, ext)
@@ -76,7 +81,7 @@ def macos(stage, version, signing=None):
         plist.write_bytes(plistlib.dumps(components))
         subprocess.run(["pkgbuild", "--root", root, "--component-plist", plist,
                         "--identifier", ref.get("id"), "--version", version,
-                        "--install-location", FORMATS[ext],
+                        "--install-location", FORMATS[ext], "--scripts", scripts,
                         stage / ref.text], check=True)
     package = image / "SoftLotus.pkg"
     productbuild = ["productbuild", "--distribution", spec, "--package-path", stage]
@@ -89,7 +94,12 @@ def macos(stage, version, signing=None):
     expanded = stage / "expanded"
     subprocess.run(["pkgutil", "--expand-full", package, expanded], check=True)
     for ext in FORMATS:
-        payload = expanded / f"{ext}.pkg/Payload"
+        component = expanded / f"{ext}.pkg"
+        script = component / "Scripts/postinstall"
+        if (script.is_symlink() or not script.is_file() or script.stat().st_mode & 0o7777 != 0o755
+                or script.read_bytes() != POSTINSTALL.read_bytes()):
+            raise ValueError(f"Invalid installer postinstall script: {ext}")
+        payload = component / "Payload"
         check_payload_access(payload, ext)
         for source in (stage / "payload" / f"SoftLotus.{ext}").rglob("*"):
             relative = source.relative_to(stage / "payload")

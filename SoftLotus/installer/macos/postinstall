@@ -1,0 +1,26 @@
+#!/bin/sh
+# Installer runs as root. Only prepare presets for the active desktop user
+# when installing on the running system, regardless of who authorized it.
+[ "$3" = / ] || exit 0
+console_uid=$(/usr/bin/stat -f '%u' /dev/console) || exit 0
+# At the login window or during setup, the console belongs to a system account.
+[ "$console_uid" -ge 500 ] || exit 0
+
+# Resolve HOME and perform all filesystem operations as the console user.
+# Each selected component can run this, including on subsequent installs.
+if ! /usr/bin/sudo -n -H -u "#$console_uid" -- /bin/sh -c '
+    case "$HOME" in
+        /?*) cd "$HOME" || exit 1 ;;
+        *) exit 1 ;;
+    esac
+    umask 077
+    for dir in Library "Application Support" "Soft Lotus" Presets User; do
+        [ ! -L "$dir" ] || exit 1
+        [ -d "$dir" ] || /bin/mkdir -p "$dir" || exit 1
+        cd "./$dir" || exit 1
+    done
+'; then
+    # The user can still create or choose a folder on first save.
+    echo "Soft Lotus: could not prepare the user preset folder." >&2
+fi
+exit 0

@@ -51,7 +51,7 @@ void softlotus::presets::promptForUserFolder (void* editor, FolderChosen onChose
     panel.prompt = @"Choose Folder";
     panel.message = [NSString stringWithFormat:
         @"Choose a User folder to enable user presets. To share with VST3 and CLAP, select\n~/%@\n"
-         "If the folder is missing, open VST3 or CLAP once to create it.", desktopFolder];
+         "If needed, create it in Finder or open VST3 or CLAP once.", desktopFolder];
     suggestDesktopFolder (panel);
     owner.presetSheet = panel;
     [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
