@@ -77,23 +77,21 @@ If the DAW recalls a different preset or A/B side while you enter a name or conf
 
 A session keeps your sound even if its file changes or disappears. Use **Save As** to keep a separate copy. Selecting a user preset from the menu loads the current file.
 
-Soft Lotus creates a `Factory` folder and a `User` folder in each preset library. On Mac, the standalone app and AUv3 share the same sounds. VST 3 and CLAP share a separate library. To use a sound in both libraries, [copy its XML file](INSTALL.md#back-up-and-restore-presets).
+If Soft Lotus cannot load a file, choose **File issues** in the preset menu to see why.
 
-| Platform | Preset directory |
+### User preset locations
+
+Each saved sound is one XML file. On desktop, you can copy its `.xml` file between the folders below. Keep the filename unchanged.
+
+On Mac, AUv3 and the standalone app share one folder. VST 3 and CLAP share a separate folder.
+
+| Platform | User preset folder |
 |---|---|
-| Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets` or `~/.config/Soft Lotus/Presets` |
-| macOS AUv3 and standalone | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets` |
-| macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets` |
-| iPadOS | `Library/Application Support/Soft Lotus/Presets` inside the shared App Group |
-| Windows | `%LOCALAPPDATA%\Soft Lotus\Presets` |
-
-Each new instance installs missing **Factory** XML files and reads the existing files. A valid local edit takes effect in the next instance. A missing or unreadable sound falls back to the embedded version. Soft Lotus leaves edited files and your User library in place. To restore a distributed sound, move its XML file out of Factory and open a new instance. The plug-in writes your own sounds to **User**, one XML file per sound.
-
-If a file cannot be used, open **File issues** in the preset menu and select its name to see why. When copying a preset by hand, keep the filename identical to the XML name followed by lowercase `.xml`. The plug-in checks User files each time you open the menu. Open a new instance to recheck Factory files.
-
-Factory and User presets use preset format version 1. The separate `pluginVersion` attribute identifies the build that saved the file. Soft Lotus ignores extra fields when opening them. Saving or renaming a user preset writes only the current settings and drops those extra fields.
-
-The User folder also contains `.softlotus.lock` to coordinate changes across instances. Leave this file in place. If another instance is writing, try again when it finishes. If the preset has changed, use **Save As** to keep your edits or reload the updated preset.
+| macOS AUv3 and standalone | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets/User` |
+| macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets/User` |
+| Windows | `%LOCALAPPDATA%\Soft Lotus\Presets\User` |
+| Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets/User` or `~/.config/Soft Lotus/Presets/User` |
+| iPadOS | `Library/Application Support/Soft Lotus/Presets/User` inside the shared App Group |
 
 ### Compare two sounds
 

@@ -74,22 +74,7 @@ The plug-in installs its six factory sounds automatically. The archive's `Factor
 
 ## Update or remove
 
-Quit the DAW and standalone app and [back up your presets](#back-up-and-restore-presets). For installer-based updates, run the new installer. On Windows, remove an installer-based installation through **Settings > Apps**. On macOS, remove the installed bundles from the system folders listed above. On Linux or for manual installations, replace or remove the plug-in files and their matching resource folders. Leave your preset libraries in place.
-
-## Back up and restore presets
-
-On Mac, AUv3 and the standalone app share one library. VST 3 and CLAP share another. They do not sync, so back up both if you use both. In Finder, choose **Go > Go to Folder** and paste the path below.
-
-| System | Preset library |
-|---|---|
-| macOS AUv3 and standalone | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets/` |
-| macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets/` |
-| Windows | `%LOCALAPPDATA%\Soft Lotus\Presets\` |
-| Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets/` or `~/.config/Soft Lotus/Presets/` |
-
-1. Quit the DAW and standalone app. Copy the `.xml` files from each library's `User` folder into separate backup folders. Leave `.softlotus.lock` in place.
-2. To restore or transfer sounds, open the destination format once to create its folders, then quit. Copy the XML files directly into its `User` folder. Keep the filenames unchanged and skip any conflicting names.
-3. Reopen Soft Lotus and check **User** in the preset menu. If a sound is missing, check **File issues**. For a name conflict, use **Save As** in the source library to create a uniquely named copy, then transfer that file.
+Quit the DAW and standalone app. For installer-based updates, run the new installer. On Windows, remove an installer-based installation through **Settings > Apps**. On macOS, remove the installed bundles from the system folders listed above. On Linux or for manual installations, replace or remove the plug-in files and their matching resource folders. Leave your preset libraries in place.
 
 ## Verify a download
 

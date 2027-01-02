@@ -137,7 +137,7 @@ jobs:
             - **Windows (x64)** - Extract `soft-lotus-reverb-Windows.zip` and run `SoftLotus-Setup.exe`. The installer is unsigned.
             - **Linux (x86-64)** - Extract `soft-lotus-reverb-Linux.tar.gz`. Keep the CLAP resource folder beside the plug-in.
 
-            [Installation and checksums](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md) · [Preset backup and transfer](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md#back-up-and-restore-presets)
+            [Installation and checksums](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md)
 
             Linux binaries require x86-64 and glibc 2.38 or later. The editor requires X11, direct GLX rendering, OpenGL 3.2 or later and GLSL 1.50 or later. Multiple independent X11 screens also require EGL support on each screen.
 

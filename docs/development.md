@@ -192,7 +192,7 @@ Set up the `macos-signing` environment in this repository. Restrict deployments 
 
 From `main`, run **CD Release** with **Sign and notarize a macOS candidate from main without publishing a release** selected. Select the artifact option only if you want to download the candidate. No tag or GitHub Release is created. The signing job runs on a GitHub-hosted Mac and removes its temporary keychain after packaging. It signs VST3, CLAP, the embedded extension, the containing app, the product package and the disk image, then submits the disk image to Apple. It verifies the stapled ticket and recomputes the DMG checksum before uploading anything.
 
-A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing. Verify that a preset saved in the standalone app appears in the AUv3 menu. Repeat with VST3 and CLAP, then check the [transfer instructions](INSTALL.md#back-up-and-restore-presets) between the two libraries.
+A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing. Verify that a preset saved in the standalone app appears in the AUv3 menu. Repeat with VST3 and CLAP.
 
 All platforms also provide a manual tarball. The script stages the bundles, notices and guide in a temporary directory under `dist/`. Packaging adds the VST Compatible logo to the offline copy of the [installation guide](INSTALL.md). The tar archive and the installers use the same copy. Each tar entry has UID and GID 0 and empty user and group names. Follow the guide to verify the checksum in `dist/`.
 
