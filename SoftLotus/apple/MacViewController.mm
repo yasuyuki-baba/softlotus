@@ -23,7 +23,6 @@ void suggestDesktopFolder (NSOpenPanel* panel)
 
 @interface SoftLotusViewport : NSScrollView
 @property(nonatomic, weak) NSWindow* presetSheet;
-- (void)offerSharing;
 - (void)chooseFolder;
 @end
 
@@ -38,49 +37,20 @@ static SoftLotusViewport* viewportForCanvas (NSView* canvas)
 }
 
 @implementation SoftLotusViewport
-- (void)offerSharing
-{
-    __weak NSView* canvas = self.documentView;
-    NSWindow* window = canvas.window;
-    if (!window || window.attachedSheet) return;
-    try
-    {
-        using namespace softlotus::presets;
-        if (!UserFolderBookmark (root()).claimSharingOffer()) return;
-    }
-    catch (const std::exception&)
-    {
-        // A busy or inaccessible settings directory must not block the editor.
-        return;
-    }
-
-    NSAlert* alert = [[NSAlert alloc] init];
-    alert.messageText = @"Share User Presets?";
-    alert.informativeText = [NSString stringWithFormat:
-        @"Use the same user presets in AUv3, VST3, CLAP and the standalone app.\n\n"
-         "Recommended folder\n~/%@\n\nYou can change this later in the preset menu.", desktopFolder];
-    [alert addButtonWithTitle:@"Choose Folder..."];
-    [alert addButtonWithTitle:@"Keep Default"].keyEquivalent = @"\033";
-    self.presetSheet = alert.window;
-    [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
-        if (response != NSAlertFirstButtonReturn) return;
-        // Wait for the alert to detach before showing the picker.
-        dispatch_async (dispatch_get_main_queue(), ^{ [viewportForCanvas (canvas) chooseFolder]; });
-    }];
-}
-
 - (void)chooseFolder
 {
     __weak NSView* canvas = self.documentView;
     NSWindow* window = canvas.window;
-    if (!window) return;
+    if (!window || window.attachedSheet) return;
     NSOpenPanel* panel = [NSOpenPanel openPanel];
     panel.canChooseFiles = NO;
     panel.canChooseDirectories = YES;
     panel.canCreateDirectories = YES;
-    panel.prompt = @"Choose";
+    panel.title = @"Choose a User Preset Folder";
+    panel.prompt = @"Choose Folder";
     panel.message = [NSString stringWithFormat:
-        @"Choose the User folder. Open VST3 or CLAP once to create it.\n~/%@", desktopFolder];
+        @"Select the recommended User folder to share presets with VST3 and CLAP.\n~/%@\n"
+         "If the folder is missing, open VST3 or CLAP once to create it.", desktopFolder];
     suggestDesktopFolder (panel);
     self.presetSheet = panel;
     [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
@@ -144,7 +114,18 @@ void softlotus::presets::promptForUserFolder (void* editor)
 - (void)viewDidAppear
 {
     [super viewDidAppear];
-    [(SoftLotusViewport*)self.view offerSharing];
+    SoftLotusViewport* viewport = (SoftLotusViewport*)self.view;
+    NSView* canvas = viewport.documentView;
+    if (!canvas.window || canvas.window.attachedSheet) return;
+    try
+    {
+        using namespace softlotus::presets;
+        if (UserFolderBookmark (root()).claimInitialPicker()) [viewport chooseFolder];
+    }
+    catch (const std::exception&)
+    {
+        // A busy or inaccessible settings directory must not block the editor.
+    }
 }
 
 - (void)viewDidLayout

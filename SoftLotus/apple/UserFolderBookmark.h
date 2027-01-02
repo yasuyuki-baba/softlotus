@@ -31,9 +31,9 @@ class UserFolderBookmark
 public:
     explicit UserFolderBookmark (const fs::path& root) : file (root / "UserFolder.bookmark") {}
 
-    // The app and every AU host share this sandbox. Claim the invitation
-    // before presenting it so dismissal and cancellation also count.
-    bool claimSharingOffer() const
+    // Claim the first picker before showing it so cancellation and editor
+    // closure count across the standalone app and all AU hosts.
+    bool claimInitialPicker() const
     {
         const auto marker = file.parent_path() / "UserFolder.offered";
         if (fs::exists (marker)) return false;
