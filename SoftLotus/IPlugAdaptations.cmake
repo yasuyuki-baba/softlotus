@@ -26,6 +26,20 @@ endfunction()
 softlotus_adapt_source(iPlug2::IPlug IPlug/IPlugParameter.cpp
   "v = atof(str);" "v = softlotus::parseParameterText(str, GetLabel()).value_or(Value());")
 
+if(NOT IOS)
+  include(EditorResize.cmake)
+  softlotus_adapt_source(iPlug2::IPlug IPlug/IPlugAPIBase.cpp softlotus_adapt_host_resize)
+  softlotus_adapt_source(iPlug2::IGraphics IGraphics/IGraphics.cpp softlotus_adapt_editor_resize)
+  if(TARGET SoftLotus-vst3)
+    softlotus_adapt_source(iPlug2::VST3 IPlug/VST3/IPlugVST3.cpp softlotus_adapt_vst3_resize)
+  endif()
+  if(APPLE)
+    # Keep the language iPlug2 assigns to the original macOS format wrappers.
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/IPlugVST3.cpp"
+      "${CMAKE_CURRENT_BINARY_DIR}/IPlugCLAP.cpp" PROPERTIES LANGUAGE OBJCXX)
+  endif()
+endif()
+
 # NanoVG's GL3 renderer compiles GLSL 1.50 shaders. A current GLX context
 # alone does not guarantee they can be compiled. Leave initialized false on
 # failure so iPlug2 releases the GLX and X11 resources and rejects the view.
@@ -33,11 +47,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND IGRAPHICS_BACKEND STREQUAL "NANOVG"
    AND IGRAPHICS_RENDERER STREQUAL "GL3")
   target_sources(iPlug2::IGraphics INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/ui/LinuxEditor.cpp")
   include(LinuxEditor.cmake)
-  include(LinuxResize.cmake)
-  softlotus_adapt_source(iPlug2::IGraphics IGraphics/IGraphics.cpp softlotus_adapt_linux_resize)
-  if(TARGET SoftLotus-vst3)
-    softlotus_adapt_source(iPlug2::VST3 IPlug/VST3/IPlugVST3.cpp softlotus_adapt_linux_vst3_resize)
-  endif()
   softlotus_adapt_source(iPlug2::IGraphics IGraphics/Platforms/IGraphicsLinux.cpp softlotus_adapt_linux_editor)
   softlotus_adapt_source(iPlug2::IGraphics IGraphics/IGraphicsEditorDelegate.cpp softlotus_adapt_linux_scale)
 endif()
@@ -76,9 +85,7 @@ private:
     set(contents "${${variable}}")
     softlotus_adapt_clap_processing(contents)
     softlotus_adapt_clap_editor(contents)
-    if(COMMAND softlotus_adapt_linux_clap_resize)
-      softlotus_adapt_linux_clap_resize(contents)
-    endif()
+    softlotus_adapt_clap_resize(contents)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       # set_parent is for embedding only. Reopening a visible editor would
       # lose its original X11 connection and leave a child behind. hide()

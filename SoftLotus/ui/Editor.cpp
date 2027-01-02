@@ -357,6 +357,7 @@ void SoftLotus::configureEditor()
 #ifdef SOFTLOTUS_IPAD
             ipad::fit (*graphics, edit);
 #elif defined AUv3_API
+            requestMacEditorSize();
             OnParentWindowResize (hostWidth, hostHeight);
 #else
             const int height = edit ? advancedHeight : basicHeight;

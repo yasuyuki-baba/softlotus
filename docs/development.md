@@ -74,7 +74,7 @@ A host may already have an EGL context current on the GUI thread. Before binding
 
 Both formats reject a zero window ID when embedding. CLAP still supports explicit floating windows. Repeating `set_parent` with the same parent keeps the existing editor. Call `hide` before moving it to another parent. Size and scale callbacks check whether the child still exists before resizing, even if the next GUI tick has yet to process its destruction.
 
-[Linux resize handling](../SoftLotus/LinuxResize.cmake) keeps the X11 child and reported size aligned with the parent. The tests restore dimensions before attachment, deny a larger window on a tab change or scale request, and resize the hidden CLAP editor. A denied tab resize keeps the current height and leaves the controls accessible. A denied scale change keeps the previous scale.
+[VST3 and CLAP resize handling](../SoftLotus/EditorResize.cmake) keeps the embedded view and reported size aligned with the host window. The tests restore dimensions before attachment, deny a larger window on a tab change or scale request, and resize the hidden CLAP editor. A denied tab resize keeps the current height and leaves the controls accessible. A denied scale change keeps the previous scale.
 
 The CLAP and VST 3 graphics tests cover forced indirect rendering and automatic fallback on one and two X11 screens, with indirect GLX both allowed and disabled. They also cover missing GLX, OpenGL 3.1, GLSL 1.40, mixed color depths, invalid or cross-screen parents and parent destruction followed by a scale change. VST 3 also checks a late resize and successful attachment with 16-bit and 24-bit screens. CLAP checks repeated parent requests, reattachment after hiding and floating windows.
 
@@ -302,6 +302,17 @@ cmake --preset macos-xcode -B build/native
 cmake --build build/native --config Release --target SoftLotus
 open build/native/out/SoftLotus.app
 ```
+
+Switch from **Basic** to **Advanced** and back. Check that the standalone window grows taller and returns to its original height without changing width. Repeat in VST3, CLAP and macOS AUv3 hosts that accept or decline resize requests. Verify that the editor respects the host's final size. In a small AUv3 window, scroll to **Output Mix** and adjust it.
+
+The `softlotus-audio-settings` and `softlotus-editor-sizing` tests check device selection, channel maps, estimated latency, preferences and window geometry without audio hardware.
+
+On a physical Mac, connect headphones and a multichannel interface. Keep the volume low.
+
+1. On first launch, check that monitoring is off. Open **Audio Settings** with the gear beside **Monitor** and with **Command-comma**. Verify **System Default** for both devices and hardware defaults for sample rate and buffer size.
+2. Test separate input and output devices. On the interface, test one channel in **Mono**, then a **Stereo** input pair and a different output pair. Confirm the routing and check that macOS default devices stay unchanged. Verify that settings require **Stop** before editing and survive preset changes and relaunch.
+3. Select a supported rate and buffer size. Check the hardware values before and after **Monitor**. Verify the round-trip estimate against the input and output buffer durations. Restore the original hardware settings after testing.
+4. Check microphone permission denial and built-in speaker protection, including an aggregate output that includes built-in speakers. Select the current default output explicitly, then switch the system default and verify that monitoring stops. Unplug the headphones or disconnect the selected interface during monitoring. Verify that monitoring stops without switching devices and stays off until you reconnect or reselect a safe route and click **Monitor**.
 
 ## Render audio examples
 

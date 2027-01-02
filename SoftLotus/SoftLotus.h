@@ -146,7 +146,8 @@ private:
     bool advancedView = false;
     int editorWidth = PLUG_WIDTH;
     int basicHeight = PLUG_HEIGHT;
-    int advancedHeight = 860;
+    static constexpr int advancedEditorHeight = 860;
+    int advancedHeight = advancedEditorHeight;
     // One temporary edit per A/B side, protected by sessionMutex. Never serialized.
     std::array<Sound, 2> presetUndo;
     bool hasPresetUndo (bool playingB) const;
@@ -170,6 +171,7 @@ private:
     bool OnHostRequestingSupportedViewConfiguration (int width, int height) override;
 #elif defined AUv3_API
     int hostWidth = PLUG_WIDTH, hostHeight = PLUG_HEIGHT;
+    void requestMacEditorSize();
     void OnParentWindowResize (int width, int height) override;
 #endif
     void OnUIClose() override;

@@ -294,6 +294,14 @@ if(SOFTLOTUS_ENABLE_TESTS AND TARGET SoftLotus-vst3 AND (WIN32 OR CMAKE_SYSTEM_N
 endif()
 
 if(SOFTLOTUS_ENABLE_TESTS AND APPLE AND TARGET SoftLotus)
+  add_executable(softlotus-audio-settings-tests tests/mac/AudioSettingsTests.swift apple/MacAudioSettings.swift)
+  add_executable(softlotus-editor-sizing-tests tests/mac/EditorSizingTests.swift apple/MacEditor.swift)
+  foreach(check IN ITEMS audio-settings editor-sizing)
+    set_target_properties(softlotus-${check}-tests PROPERTIES XCODE_ATTRIBUTE_SWIFT_VERSION 5.0)
+    target_compile_options(softlotus-${check}-tests PRIVATE -parse-as-library)
+    add_test(NAME softlotus-${check} COMMAND softlotus-${check}-tests)
+  endforeach()
+
   add_executable(softlotus-au-tests tests/AUv3Checks.swift tests/mac/AUHost.swift)
   set_target_properties(softlotus-au-tests PROPERTIES XCODE_ATTRIBUTE_SWIFT_VERSION 5.0)
   target_compile_options(softlotus-au-tests PRIVATE -parse-as-library)

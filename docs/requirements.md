@@ -30,6 +30,12 @@ Follow Compressor and EQ with Chain PreDelay and the selected routing. Support r
 
 Open About from the product logo in Basic or Advanced. Show the build version, active format, credits and links to the product website and GitHub. Embed only the active format's artwork and leave the standalone build unbranded by format. Opening and closing About must preserve the view and session.
 
+Resize the macOS standalone window automatically when switching between Basic and Advanced. Preserve the width and prefer a taller window for Advanced. In VST3, CLAP and macOS AUv3, request the new size and respect the host's final dimensions. Keep scrolling available in macOS AUv3 when the controls exceed the available space.
+
+In the macOS standalone app, open **Audio Settings** from the gear beside **Monitor** or with **Command-comma**. Require monitoring to stop before edits. Default input and output to **System Default** and allow independent device selection without changing macOS defaults. Offer a **Mono** input channel or **Stereo** input pair and an output pair. Save these settings separately from presets.
+
+Follow the hardware sample rate and buffer size by default. Request explicit rates and buffer sizes in frames only on **Monitor**. Warn that shared hardware changes may affect other apps. Show estimated round-trip latency based on buffer durations. Start with monitoring off and require headphones or an external output. If a selected device is missing or the output is unsafe, keep monitoring off or stop it without switching devices. Require a manual restart after reconnection or reselection.
+
 Share A/B comparison across Basic and Advanced. On first use, B starts with the saved settings for A's selected preset unless the user copied A first. Each side retains its own slot and all parameter values. Copy replaces the inactive side. Preset changes and automation affect only the active side. Save the active side and alternate sound with the session.
 
 When a host saves during a preset recall, A/B switch or Undo, return one complete sound and its matching references. Report a user sound to AU hosts by name with preset number -1 while preserving the internal factory slot.
