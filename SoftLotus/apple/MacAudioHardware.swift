@@ -35,18 +35,41 @@ private struct Hardware {
         return AudioObjectIsPropertySettable(id, &address, &flag) == noErr && flag.boolValue
     }
 
-    private func channels(_ streams: [AudioStreamID]) -> Int {
-        streams.reduce(0) { count, stream in
-            let format = Hardware(id: stream).values(kAudioStreamPropertyVirtualFormat, AudioStreamBasicDescription.self)
-            return count + Int(format.first?.mChannelsPerFrame ?? 0)
+    // Read all streams in one snapshot. Separate virtual-format reads can
+    // give a partial count while a USB device is being reconfigured.
+    private func channels(_ scope: AudioObjectPropertyScope) -> Int? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
+                                                 mScope: scope, mElement: kAudioObjectPropertyElementMain)
+        let stride = MemoryLayout<AudioBuffer>.stride
+        let header = MemoryLayout<AudioBufferList>.size - stride
+        for _ in 0..<2 {
+            var size: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr,
+                  size >= MemoryLayout<UInt32>.size else { continue }
+            let capacity = Int(size)
+            let data = UnsafeMutableRawPointer.allocate(byteCount: capacity,
+                                                        alignment: MemoryLayout<AudioBufferList>.alignment)
+            defer { data.deallocate() }
+            guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, data) == noErr,
+                  size >= MemoryLayout<UInt32>.size, size <= capacity else { continue }
+            let count = Int(data.load(as: UInt32.self))
+            if count == 0 { return 0 }
+            guard header + count * stride <= size else { continue }
+            return (0..<count).reduce(0) { total, index in
+                let buffer = data.load(fromByteOffset: header + index * stride, as: AudioBuffer.self)
+                return total + Int(buffer.mNumberChannels)
+            }
         }
+        return nil
     }
 
     private var device: MacAudioDevice? {
+        // An unreadable output configuration must not hide a speaker in an
+        // aggregate by making it look like an input-only device.
         guard values(kAudioDevicePropertyDeviceIsAlive, UInt32.self).first == 1,
+              let outputChannels = channels(kAudioObjectPropertyScopeOutput),
               let uid = text(kAudioDevicePropertyDeviceUID), !uid.isEmpty,
               let name = text(kAudioObjectPropertyName) else { return nil }
-        let inputs = values(kAudioDevicePropertyStreams, AudioStreamID.self, scope: kAudioObjectPropertyScopeInput)
         let outputs = values(kAudioDevicePropertyStreams, AudioStreamID.self, scope: kAudioObjectPropertyScopeOutput)
         let source = values(kAudioDevicePropertyDataSource, UInt32.self, scope: kAudioObjectPropertyScopeOutput).first
         let transport = values(kAudioDevicePropertyTransportType, UInt32.self).first
@@ -78,7 +101,8 @@ private struct Hardware {
         }
         let rate = values(kAudioDevicePropertyNominalSampleRate, Double.self).first ?? 0
         guard rate.isFinite, rate >= 0, rate <= Double(UInt32.max) else { return nil }
-        return MacAudioDevice(id: id, uid: uid, name: name, inputs: channels(inputs), outputs: channels(outputs),
+        return MacAudioDevice(id: id, uid: uid, name: name,
+                              inputs: channels(kAudioObjectPropertyScopeInput) ?? 0, outputs: outputChannels,
                               safeOutput: safe, source: source, rate: rate,
                               frames: Int(values(kAudioDevicePropertyBufferFrameSize, UInt32.self).first ?? 0),
                               rates: rates, buffers: buffers, memberUIDs: members)

@@ -10,17 +10,20 @@ extension MacAudioRoute {
     func selectDevices(on graph: AVAudioEngine) throws {
         let capture = graph.inputNode.auAudioUnit
         let playback = graph.outputNode.auAudioUnit
-        if !settings.inputUID.isEmpty || capture.deviceID != input.id { try capture.setDeviceID(input.id) }
-        if !settings.outputUID.isEmpty || playback.deviceID != output.id { try playback.setDeviceID(output.id) }
+        if capture.deviceID != input.id { try capture.setDeviceID(input.id) }
+        if playback.deviceID != output.id { try playback.setDeviceID(output.id) }
         try checkDevices(on: graph)
     }
 
     // Drivers may reset channel maps when the engine starts. Never unmute
     // into a different output pair or pass through an unintended input.
-    func verifyRunningRoute(on graph: AVAudioEngine) throws {
+    func verifyRunningRoute(on graph: AVAudioEngine, expected: ChannelMaps) throws {
         try checkDevices(on: graph)
-        if let inputMap { try verify(inputMap, on: graph.inputNode, bus: 1) }
-        if let outputMap { try verify(outputMap, on: graph.outputNode, bus: 0) }
+        guard graph.isRunning, try channelMaps(on: graph) == expected else {
+            throw MacAudioError(message: "Audio channels changed during startup. Check Audio Settings.")
+        }
+        if let map = expected.input { try verify(map, on: graph.inputNode, bus: 1) }
+        if let map = expected.output { try verify(map, on: graph.outputNode, bus: 0) }
     }
 
     private func checkDevices(on graph: AVAudioEngine) throws {
@@ -30,24 +33,34 @@ extension MacAudioRoute {
         }
         let actual = try refreshed()
         guard actual.input.inputs == input.inputs, actual.output.outputs == output.outputs,
-              actual.input.rate == input.rate, actual.output.rate == output.rate,
-              actual.input.frames == input.frames, actual.output.frames == output.frames else {
+              actual.hasRequestedFormat else {
             throw MacAudioError(message: "Audio format changed. Check Audio Settings before restarting.")
         }
     }
 
-    func connectOutput(on graph: AVAudioEngine) throws {
-        let hardware = graph.outputNode.outputFormat(forBus: 0)
-        guard graph.inputNode.outputFormat(forBus: 0).channelCount == input.inputs,
-              hardware.channelCount == output.outputs, hardware.sampleRate > 0,
-              let playback = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate,
-                                           channels: min(2, hardware.channelCount)) else {
-            throw MacAudioError(message: "Device channel layout changed. Check Audio Settings.")
+    private func channelMaps(on graph: AVAudioEngine) throws -> ChannelMaps {
+        try channelMaps(inputChannels: Int(graph.inputNode.inputFormat(forBus: 0).channelCount),
+                        captureChannels: Int(graph.inputNode.outputFormat(forBus: 0).channelCount),
+                        outputChannels: Int(graph.outputNode.outputFormat(forBus: 0).channelCount))
+    }
+
+    func connectOutput(on graph: AVAudioEngine) throws -> ChannelMaps {
+        let maps = try channelMaps(on: graph)
+        let rate = graph.outputNode.outputFormat(forBus: 0).sampleRate
+        guard rate.isFinite, rate > 0 else {
+            throw MacAudioError(message: "No active output sample rate. Check Audio Settings.")
         }
-        graph.connect(graph.mainMixerNode, to: graph.outputNode, format: playback)
-        // AUHAL maps the destination side of element 1 (capture) and 0 (playback).
-        if let inputMap { try map(inputMap, on: graph.inputNode, bus: 1) }
-        if let outputMap { try map(outputMap, on: graph.outputNode, bus: 0) }
+        // Leave the engine's native mixer connection intact for mono and stereo.
+        // Multichannel output needs two sources for the selected destination pair.
+        if let channels = maps.output {
+            guard let playback = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else {
+                throw MacAudioError(message: "Cannot open stereo output at this sample rate.")
+            }
+            graph.connect(graph.mainMixerNode, to: graph.outputNode, format: playback)
+            try map(channels, on: graph.outputNode, bus: 0)
+        }
+        if let channels = maps.input { try map(channels, on: graph.inputNode, bus: 1) }
+        return maps
     }
 
     private func map(_ channels: [Int32], on node: AVAudioIONode, bus: AudioUnitElement) throws {

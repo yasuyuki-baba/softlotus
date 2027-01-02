@@ -195,20 +195,20 @@ private final class Player: ObservableObject {
             graph.connect(mixer, to: effect, format: send)
             graph.connect(effect, to: graph.mainMixerNode, format: output)
             #if os(macOS)
-            try devices.connectOutput(on: graph)
+            let maps = try devices.connectOutput(on: graph)
             // Keep the graph silent until the running engine confirms both devices.
             graph.mainMixerNode.outputVolume = 0
-            audioEvents = try devices.observe(graph) { [weak self, weak graph] in
-                guard let self, let graph, graph === self.engine else { return }
-                self.stop("Audio route changed. Check your connections before restarting.")
-            }
             #else
             let ports = routeIDs
             observeAudio(graph, ports: ports)
             #endif
             try graph.start()
             #if os(macOS)
-            try devices.verifyRunningRoute(on: graph)
+            audioEvents = try devices.observe(graph) { [weak self, weak graph] in
+                guard let self, let graph, graph === self.engine else { return }
+                self.stop("Audio route changed. Check your connections before restarting.")
+            }
+            try devices.verifyRunningRoute(on: graph, expected: maps)
             graph.mainMixerNode.outputVolume = 1
             let name = devices.input.name
             let destination = devices.output.name
