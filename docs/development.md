@@ -164,9 +164,9 @@ At startup the plug-in refreshes the build stamp only when a local file matches 
 
 On Linux, copy `SoftLotus.vst3` to `~/.vst3/` and copy `SoftLotus.clap` together with `SoftLotus.clap.resources` to `~/.clap/`. Keep the CLAP resource directory alongside the plug-in so the editor can load both fonts. Alternatively, pass `-DIPLUG_DEPLOY_PLUGINS=ON` at configure time to deploy to the local plug-in directories.
 
-A release tag such as `v1.2.3` sets the build version to `1.2.3`. CMake generates the plug-in version header, macOS bundle metadata and Windows resource values from this number. Use three decimal components without leading zeros. The maximum is `65535.255.255` because the plug-in version uses 16, 8 and 8 bits.
+A release tag such as `v1.0.0` sets the build version to `1.0.0`. CMake generates the plug-in version header, macOS bundle metadata and Windows resource values from this number. Use three decimal components without leading zeros. The maximum is `65535.255.255` because the plug-in version uses 16, 8 and 8 bits.
 
-New build directories default to `0.0.0`. To reproduce a release locally, configure with `cmake -S . -B build/native -DSOFTLOTUS_VERSION=1.2.3` and rebuild. CMake caches the value. Pass `-DSOFTLOTUS_VERSION=0.0.0` to return to a development build.
+New build directories default to `0.0.0`. To check release metadata locally before tagging, configure with `cmake -S . -B build/native -DSOFTLOTUS_VERSION=1.0.0` and rebuild. CMake caches the value. Pass `-DSOFTLOTUS_VERSION=0.0.0` to return to a development build.
 
 The packaging script sets a 022 umask and normalizes permissions on the macOS and Linux distribution copies. Before writing a checksum, the verifier checks every entry in both platforms' tar archives. Directories and plug-in executables require mode `0755` and other files require `0644`. Windows archives skip the POSIX mode check. On macOS the installer script also checks each component root, executable and resource before packaging and after expanding the final package. On a fresh Mac, install all formats and test them from a standard user account.
 
@@ -192,7 +192,7 @@ Set up the `macos-signing` environment in this repository. Restrict deployments 
 
 From `main`, run **CD Release** with **Sign and notarize a macOS candidate from main without publishing a release** selected. Select the artifact option only if you want to download the candidate. No tag or GitHub Release is created. The signing job runs on a GitHub-hosted Mac and removes its temporary keychain after packaging. It signs VST3, CLAP, the embedded extension, the containing app, the product package and the disk image, then submits the disk image to Apple. It verifies the stapled ticket and recomputes the DMG checksum before uploading anything.
 
-A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing.
+A pushed release tag on `main` history publishes only after the signed macOS job and the Linux and Windows builds succeed. Test installation, upgrades and removal on a clean Mac before publishing. Verify that a preset saved in the standalone app appears in the AUv3 menu. Repeat with VST3 and CLAP, then check the [transfer instructions](INSTALL.md#back-up-and-restore-presets) between the two libraries.
 
 All platforms also provide a manual tarball. The script stages the bundles, notices and guide in a temporary directory under `dist/`. Packaging adds the VST Compatible logo to the offline copy of the [installation guide](INSTALL.md). The tar archive and the installers use the same copy. Each tar entry has UID and GID 0 and empty user and group names. Follow the guide to verify the checksum in `dist/`.
 

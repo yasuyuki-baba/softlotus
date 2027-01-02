@@ -77,12 +77,12 @@ If the DAW recalls a different preset or A/B side while you enter a name or conf
 
 A session keeps your sound even if its file changes or disappears. Use **Save As** to keep a separate copy. Selecting a user preset from the menu loads the current file.
 
-The plug-in creates two folders under the following per-user locations.
+Soft Lotus creates a `Factory` folder and a `User` folder in each preset library. On Mac, the standalone app and AUv3 share the same sounds. VST 3 and CLAP share a separate library. To use a sound in both libraries, [copy its XML file](INSTALL.md#back-up-and-restore-presets).
 
 | Platform | Preset directory |
 |---|---|
 | Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets` or `~/.config/Soft Lotus/Presets` |
-| macOS AUv3 and standalone | `Library/Application Support/Soft Lotus/Presets` inside the extension sandbox |
+| macOS AUv3 and standalone | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets` |
 | macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets` |
 | iPadOS | `Library/Application Support/Soft Lotus/Presets` inside the shared App Group |
 | Windows | `%LOCALAPPDATA%\Soft Lotus\Presets` |

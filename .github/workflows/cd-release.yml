@@ -131,8 +131,15 @@ jobs:
           body: |
             <img align="right" alt="VST® Compatible" src="${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/licenses/vst-compatible.png?raw=true" width="96">
 
-            Soft Lotus runs as VST® 3 and CLAP on Linux, macOS and Windows. The Mac app includes the AUv3 effect and standalone monitoring.
-            [Installation and checksums](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md)
+            Soft Lotus is an atmospheric reverb for shoegaze and dream pop. This desktop release includes six presets and runs as VST® 3 and CLAP on macOS, Windows and Linux.
+
+            - **macOS 12+ (Apple Silicon)** - Open `soft-lotus-reverb-macOS.dmg` and run `SoftLotus.pkg`. Select **Standalone app and AUv3** for Audio Units. Open the app once and keep it installed.
+            - **Windows (x64)** - Extract `soft-lotus-reverb-Windows.zip` and run `SoftLotus-Setup.exe`. The installer is unsigned.
+            - **Linux (x86-64)** - Extract `soft-lotus-reverb-Linux.tar.gz`. Keep the CLAP resource folder beside the plug-in.
+
+            **Tested the Mac AUv2 development build?** [Back up your sounds and move the old component](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md#if-you-tested-auv2) before installing. AUv2 projects do not migrate automatically.
+
+            [Installation and checksums](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md) · [Preset backup and transfer](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md#back-up-and-restore-presets)
 
             Linux binaries require x86-64 and glibc 2.38 or later. The editor requires X11, direct GLX rendering, OpenGL 3.2 or later and GLSL 1.50 or later. Multiple independent X11 screens also require EGL support on each screen.
 

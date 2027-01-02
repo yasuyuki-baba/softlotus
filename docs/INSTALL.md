@@ -1,8 +1,8 @@
 # Install Soft Lotus Reverb
 
-Soft Lotus is available as VST® 3 and CLAP on all three platforms and as a standalone app with an AUv3 effect on macOS.
+Soft Lotus runs as VST® 3 and CLAP on macOS, Windows and Linux. On macOS, the standalone app also contains the AUv3 effect.
 
-Close your DAW and [verify the download](#verify-a-download). On macOS and Windows, choose the installer or the manual archive. Linux uses manual installation. Avoid installing duplicate copies of a format in different folders. Only run software from a source you trust. The Windows installer is unsigned.
+[Verify the download](#verify-a-download) and quit your DAW before installing. On macOS and Windows, choose the installer or the manual archive. Linux uses manual installation. Avoid installing duplicate copies of a format in different folders. Only run software from a source you trust. The Windows installer is unsigned.
 
 For manual installation, extract the matching `.tar.gz` and copy each plug-in as a whole, including any folders inside it.
 
@@ -10,7 +10,17 @@ For manual installation, extract the matching `.tar.gz` and copy each plug-in as
 
 Requires an Apple Silicon Mac running macOS 12 or later. Run your DAW in native Apple Silicon mode. Intel Macs and DAWs running under Rosetta are unsupported.
 
-Open `soft-lotus-reverb-macOS.dmg`, run `SoftLotus.pkg` and select the formats you want. Tagged releases use a Developer ID-signed, Apple-notarized DMG. We recommend the DMG because the manual tarball does not carry its notarization ticket. Development builds may be ad hoc signed and not notarized. The installer requires administrator access and installs for all users. Select the app for AUv3 and standalone use in `/Applications/`. VST 3 and CLAP install in their respective folders under `/Library/Audio/Plug-Ins/`.
+If you tested a development build that installed `SoftLotus.component`, [save your sounds and move the old component](#if-you-tested-auv2) before installing.
+
+Open `soft-lotus-reverb-macOS.dmg` and run `SoftLotus.pkg`. The installer requires administrator access and offers three choices for all users.
+
+| Installer choice | Installs |
+|---|---|
+| **Standalone app and AUv3** | `/Applications/SoftLotus.app` including the AUv3 effect |
+| **VST® 3** | `/Library/Audio/Plug-Ins/VST3/SoftLotus.vst3` |
+| **CLAP** | `/Library/Audio/Plug-Ins/CLAP/SoftLotus.clap` |
+
+For a tagged release, prefer the Developer ID-signed, Apple-notarized DMG. The manual archive does not carry the DMG's notarization ticket. Development builds may be ad hoc signed and unnotarized.
 
 For a manual installation in Finder, choose **Go > Go to Folder** and paste the destination. Create the last folder if needed. These paths install for your account.
 
@@ -20,11 +30,18 @@ For a manual installation in Finder, choose **Go > Go to Folder** and paste the 
 | `SoftLotus.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
 | `SoftLotus.clap` | `~/Library/Audio/Plug-Ins/CLAP/` |
 
-Open `SoftLotus.app` once to register its extension. Keep the app in place and rescan in a host with AUv3 support. The app can stay closed while you use the effect in your DAW.
-
-**Upgrading from AUv2** - The installer leaves older copies in place. Before using AUv3, move any `SoftLotus.component` out of `~/Library/Audio/Plug-Ins/Components/` and `/Library/Audio/Plug-Ins/Components/` to avoid duplicate registrations. Existing AUv2 sessions have no automatic migration.
+For AUv3, open `SoftLotus.app` once to register the extension, then rescan Audio Units in your DAW. You can quit the app. Keep it installed because removing it also removes AUv3.
 
 If macOS cannot verify the developer during a scan, check the release source and [verify the download](#verify-a-download). For a build you trust, look for the blocked plug-in under **System Settings > Privacy & Security** (macOS 12 uses **System Preferences > Security & Privacy > General**). If macOS offers **Open Anyway** for that plug-in, approve it and rescan in your DAW. Keep Gatekeeper enabled. Stop if macOS reports malware or damage.
+
+### If you tested AUv2
+
+The AUv2 development build and AUv3 share the same Audio Unit identifier. The installer leaves `SoftLotus.component` in place. Registering both can cause a conflict. **AUv2 projects do not migrate automatically.**
+
+1. Back up your projects. While AUv2 is still installed, use **Save As** for each sound you want to keep. Save A and B separately if you use both.
+2. Quit the DAW. Move any `SoftLotus.component` from `~/Library/Audio/Plug-Ins/Components/` and `/Library/Audio/Plug-Ins/Components/` to a backup folder outside the plug-in search paths.
+3. [Install and open the Mac app](#macos). AUv2 used the VST 3 and CLAP preset folder. [Copy compatible user presets](#back-up-and-restore-presets) from there into the AUv3 library.
+4. Open a copy of your project. Insert AUv3 where needed, load the saved sounds and check automation before saving.
 
 ## Windows
 
@@ -68,13 +85,22 @@ The plug-in installs its six factory sounds automatically. The archive's `Factor
 
 ## Update or remove
 
-Close the DAW. For installer-based updates, run the new installer. On Windows, remove an installer-based installation through **Settings > Apps**. On macOS, remove the installed bundles from the system folders listed above. On Linux or for manual installations, replace or remove the plug-in files and their matching resource folders. Leave your preset library in place. Back up the `User` folder before moving to another machine.
+Quit the DAW and standalone app and [back up your presets](#back-up-and-restore-presets). For installer-based updates, run the new installer. On Windows, remove an installer-based installation through **Settings > Apps**. On macOS, remove the installed bundles from the system folders listed above. On Linux or for manual installations, replace or remove the plug-in files and their matching resource folders. Leave your preset libraries in place.
+
+## Back up and restore presets
+
+On Mac, AUv3 and the standalone app share one library. VST 3 and CLAP share another. They do not sync, so back up both if you use both. In Finder, choose **Go > Go to Folder** and paste the path below.
 
 | System | Preset library |
 |---|---|
-| macOS | `~/Library/Application Support/Soft Lotus/Presets/` |
+| macOS AUv3 and standalone | `~/Library/Containers/io.github.yasuyuki-baba.SoftLotus.AUv3/Data/Library/Application Support/Soft Lotus/Presets/` |
+| macOS VST 3 and CLAP | `~/Library/Application Support/Soft Lotus/Presets/` |
 | Windows | `%LOCALAPPDATA%\Soft Lotus\Presets\` |
 | Linux | `$XDG_CONFIG_HOME/Soft Lotus/Presets/` or `~/.config/Soft Lotus/Presets/` |
+
+1. Quit the DAW and standalone app. Copy the `.xml` files from each library's `User` folder into separate backup folders. Leave `.softlotus.lock` in place.
+2. To restore or transfer sounds, open the destination format once to create its folders, then quit. Copy the XML files directly into its `User` folder. Keep the filenames unchanged and skip any conflicting names.
+3. Reopen Soft Lotus and check **User** in the preset menu. If a sound is missing, check **File issues**. For a name conflict, use **Save As** in the source library to create a uniquely named copy, then transfer that file.
 
 ## Verify a download
 
