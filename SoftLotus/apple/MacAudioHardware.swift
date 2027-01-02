@@ -56,6 +56,13 @@ private struct Hardware {
                 == UInt32(kAudioStreamTerminalTypeHeadphones)
         } == true
         let safe = transport != nil && (transport != kAudioDeviceTransportTypeBuiltIn || headphones)
+        // Aggregate subdevices have no streams of their own. Resolve the
+        // underlying devices by UID before allowing any monitoring.
+        var members: [String]?
+        if transport == kAudioDeviceTransportTypeAggregate {
+            let list = values(kAudioAggregateDevicePropertyFullSubDeviceList, Unmanaged<CFArray>.self).first
+            members = (list?.takeRetainedValue() as? [String]) ?? []
+        }
         var rates: [ClosedRange<Double>] = []
         if writable(kAudioDevicePropertyNominalSampleRate) {
             for range in values(kAudioDevicePropertyAvailableNominalSampleRates, AudioValueRange.self)
@@ -74,7 +81,7 @@ private struct Hardware {
         return MacAudioDevice(id: id, uid: uid, name: name, inputs: channels(inputs), outputs: channels(outputs),
                               safeOutput: safe, source: source, rate: rate,
                               frames: Int(values(kAudioDevicePropertyBufferFrameSize, UInt32.self).first ?? 0),
-                              rates: rates, buffers: buffers)
+                              rates: rates, buffers: buffers, memberUIDs: members)
     }
 
     static func scan() -> MacAudioDevices {
@@ -106,7 +113,9 @@ extension MacAudioRoute {
         let current = try Self(settings, devices: .current())
         guard input.id == current.input.id, output.id == current.output.id,
               input.uid == current.input.uid, output.uid == current.output.uid,
-              output.source == current.output.source else {
+              output.source == current.output.source, output.memberUIDs == current.output.memberUIDs,
+              outputMembers.map(\.id) == current.outputMembers.map(\.id),
+              outputMembers.map(\.source) == current.outputMembers.map(\.source) else {
             throw MacAudioError(message: "Audio devices changed. Check your connections before restarting.")
         }
         if let message = current.problem { throw MacAudioError(message: message) }

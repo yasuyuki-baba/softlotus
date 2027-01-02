@@ -37,6 +37,8 @@ struct MacAudioDevice: Equatable, Identifiable {
     let frames: Int
     let rates: [ClosedRange<Double>]
     let buffers: ClosedRange<Int>?
+    // nil for a single device, an empty list for an unresolved aggregate.
+    var memberUIDs: [String]? = nil
 
     func supports(rate requested: Int) -> Bool {
         rate == Double(requested) || rates.contains { $0.contains(Double(requested)) }
@@ -70,6 +72,7 @@ struct MacAudioError: LocalizedError {
 struct MacAudioRoute {
     let input: MacAudioDevice
     let output: MacAudioDevice
+    let outputMembers: [MacAudioDevice]
     let settings: MacAudioSettings
 
     init(_ settings: MacAudioSettings, devices: MacAudioDevices) throws {
@@ -81,6 +84,14 @@ struct MacAudioRoute {
         }
         self.input = input
         self.output = output
+        let members = (output.memberUIDs ?? []).compactMap { uid in
+            devices.devices.first { $0.uid == uid && $0.memberUIDs == nil }
+        }
+        let playback = members.filter { $0.outputs > 0 }
+        if let uids = output.memberUIDs, members.count != uids.count || playback.isEmpty {
+            throw MacAudioError(message: "Cannot verify the aggregate output. Choose an audio interface or headphones.")
+        }
+        outputMembers = playback
         self.settings = settings
     }
 
@@ -99,7 +110,9 @@ struct MacAudioRoute {
     var inputWidth: Int { settings.stereo && input.inputs >= 2 ? 2 : 1 }
 
     var problem: String? {
-        guard output.safeOutput else { return "Connect headphones or choose an external audio output." }
+        guard output.safeOutput, outputMembers.allSatisfy({ $0.safeOutput }) else {
+            return "Connect headphones or choose an output without built-in speakers."
+        }
         let channel = settings.inputChannel
         if channel != 0 && !(1...(input.inputs - inputWidth + 1)).contains(channel) {
             return "Choose an available input channel in Audio Settings."

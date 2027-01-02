@@ -33,6 +33,24 @@ struct AudioSettingsTests {
         let unsafe = try route(MacAudioSettings(outputUID: speakers.uid))
         precondition(unsafe.output == speakers && unsafe.problem != nil)
 
+        let pinned = MacAudioSettings(inputUID: headset.uid, outputUID: headset.uid)
+        changed.defaultOutput = speakers.id
+        let stillPinned = try MacAudioRoute(pinned, devices: changed)
+        precondition(stillPinned.input == headset && stillPinned.output == headset)
+
+        func aggregate(_ members: [String]) -> MacAudioRoute? {
+            var combined = playback
+            combined.memberUIDs = members
+            var setup = devices
+            setup.devices = [capture, headset, speakers, combined]
+            return try? MacAudioRoute(MacAudioSettings(outputUID: combined.uid), devices: setup)
+        }
+        let safePair = aggregate([capture.uid, headset.uid])
+        precondition(safePair?.outputMembers == [headset] && safePair?.problem == nil)
+        precondition(aggregate([headset.uid, speakers.uid])?.problem != nil)
+        precondition(aggregate(["missing", headset.uid]) == nil)
+        precondition(aggregate([]) == nil)
+
         var settings = MacAudioSettings(inputUID: capture.uid, outputUID: playback.uid, inputChannel: 4)
         for unplugged in [capture, playback] {
             var remaining = devices

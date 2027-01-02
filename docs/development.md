@@ -312,7 +312,7 @@ On a physical Mac, connect headphones and a multichannel interface. Keep the vol
 1. On first launch, check that monitoring is off. Open **Audio Settings** with the gear beside **Monitor** and with **Command-comma**. Verify **System Default** for both devices and hardware defaults for sample rate and buffer size.
 2. Test separate input and output devices. On the interface, test one channel in **Mono**, then a **Stereo** input pair and a different output pair. Confirm the routing and check that macOS default devices stay unchanged. Verify that settings require **Stop** before editing and survive preset changes and relaunch.
 3. Select a supported rate and buffer size. Check the hardware values before and after **Monitor**. Verify the round-trip estimate against the input and output buffer durations. Restore the original hardware settings after testing.
-4. Check microphone permission denial and built-in speaker protection. Unplug the headphones or disconnect the selected interface during monitoring. Verify that monitoring stops without switching devices and stays off until you reconnect or reselect a safe route and click **Monitor**.
+4. Check microphone permission denial and built-in speaker protection, including an aggregate output that includes built-in speakers. Select the current default output explicitly, then switch the system default and verify that monitoring stops. Unplug the headphones or disconnect the selected interface during monitoring. Verify that monitoring stops without switching devices and stays off until you reconnect or reselect a safe route and click **Monitor**.
 
 ## Render audio examples
 

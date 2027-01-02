@@ -10,8 +10,8 @@ extension MacAudioRoute {
     func selectDevices(on graph: AVAudioEngine) throws {
         let capture = graph.inputNode.auAudioUnit
         let playback = graph.outputNode.auAudioUnit
-        if capture.deviceID != input.id { try capture.setDeviceID(input.id) }
-        if playback.deviceID != output.id { try playback.setDeviceID(output.id) }
+        if !settings.inputUID.isEmpty || capture.deviceID != input.id { try capture.setDeviceID(input.id) }
+        if !settings.outputUID.isEmpty || playback.deviceID != output.id { try playback.setDeviceID(output.id) }
         try checkDevices(on: graph)
     }
 
@@ -99,15 +99,20 @@ extension MacAudioRoute {
             })
         }
         let system = AudioObjectID(kAudioObjectSystemObject)
-        if settings.inputUID.isEmpty { try listen(system, kAudioHardwarePropertyDefaultInputDevice) }
-        if settings.outputUID.isEmpty { try listen(system, kAudioHardwarePropertyDefaultOutputDevice) }
+        // A manually selected device can also be the system default.
+        try listen(system, kAudioHardwarePropertyDefaultInputDevice)
+        try listen(system, kAudioHardwarePropertyDefaultOutputDevice)
         for id in Set([input.id, output.id]) {
             try listen(id, kAudioDevicePropertyDeviceIsAlive)
             try listen(id, kAudioDevicePropertyNominalSampleRate)
             try listen(id, kAudioDevicePropertyBufferFrameSize)
         }
-        if output.source != nil {
-            try listen(output.id, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)
+        if output.memberUIDs != nil {
+            try listen(output.id, kAudioAggregateDevicePropertyActiveSubDeviceList)
+            try listen(output.id, kAudioAggregateDevicePropertyFullSubDeviceList)
+        }
+        for device in [output] + outputMembers where device.source != nil {
+            try listen(device.id, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)
         }
         return AnyCancellable { observers.forEach { $0.cancel() } }
     }
